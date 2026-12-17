@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bonk menu · Midnight</title>
+<style>
+body { margin:0;padding:clamp(12px,4vw,36px);background:#070d19;color:#edf5ff;font:14px/1.45 system-ui,sans-serif; }
+main {max-width:650px;margin:auto} h1 {margin:0;font-size:clamp(20px,4vw,29px)} main > p {color:#adbed6;margin:4px 0 18px}
+#st-panel { position:relative; }
+#st-panel .preview-row { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0; }
+#st-panel .preview-row + .preview-row { border-top:1px solid var(--border); }
+#st-panel .preview-row small {display:block;color:var(--muted);font-size:11px}
+#st-panel .preview-row input {accent-color:var(--accent);width:16px;height:16px;flex-shrink:0}
+#st-panel .preview-titleline {display:flex;justify-content:space-between;align-items:center;gap:6px}
+#st-panel .preview-tag {color:var(--accent);font:10px/1.2 ui-monospace,monospace;text-transform:uppercase;white-space:nowrap}
+</style><style>/* Presentation only. Matches the existing #st-panel shell and safe utility pages. */
+#st-panel {
+  --bg: #091222;
+  --rail: #0b1528;
+  --surface: #102039;
+  --border: #2d4265;
+  --ink: #eef5ff;
+  --muted: #b4c6df;
+  --accent: #91d4ff;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  color-scheme: dark;
+  background: var(--bg) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 15px !important;
+  overflow: hidden;
+  container-type: inline-size;
+}
+#st-panel *, #st-panel *::before { box-sizing: border-box; }
+#st-panel [hidden] { display: none !important; }
+#st-panel button { font: inherit; }
+#st-panel button:focus-visible,
+#st-panel input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#st-panel .st-header {
+  display: flex; align-items: center; gap: 12px; min-height: 65px;
+  padding: 11px 15px; background: var(--rail); border-bottom: 1px solid var(--border);
+}
+#st-panel .st-mark {
+  display: grid; place-items: center; width: 35px; height: 35px; flex: 0 0 35px;
+  margin: 0; border-radius: 9px; background: var(--accent); color: #07192a;
+  box-shadow: none; font-size: 15px; font-weight: 800;
+}
+#st-panel .st-title { flex: 1; min-width: 0; }
+#st-panel .st-title strong { display: block; color: var(--ink); font-size: 15px; font-weight: 720; }
+#st-panel .st-title small { display: block; color: var(--muted); font-size: 11px; }
+#st-panel #st-toggle {
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  color: var(--ink); min-width: 34px; min-height: 34px; cursor: pointer;
+}
+#st-panel .st-content { display: grid; grid-template-columns: 134px minmax(0, 1fr); }
+#st-panel .st-nav {
+  grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 8px; min-height: 0; margin: 0;
+  background: var(--rail); border-right: 1px solid var(--border);
+}
+#st-panel .st-tab {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; width: 100%;
+  border: 1px solid transparent; border-radius: 7px; padding: 6px 9px;
+  text-align: left; background: transparent; color: var(--muted); cursor: pointer;
+}
+#st-panel .st-tab:hover { background: var(--surface); color: var(--ink); }
+#st-panel .st-tab.active, #st-panel .st-tab[aria-current="page"] {
+  border-color: #3c6b99; background: #162d49; color: var(--accent);
+}
+#st-panel .st-tab.active::before { background: transparent; color: inherit; }
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) {
+  grid-column: 2; grid-row: 1; min-width: 0; padding: 16px; margin: 0;
+  background: var(--bg);
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-header { margin: 0 0 13px; }
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-eyebrow {
+  color: var(--accent); font: 650 10px/1.35 ui-monospace, monospace;
+  text-transform: uppercase; letter-spacing: .12em;
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-title {
+  color: var(--ink); margin: 2px 0 3px; font-size: 23px; line-height: 1.15; font-weight: 700;
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-desc {
+  color: var(--muted); font-size: 12px; margin: 0;
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-card {
+  min-width: 0; margin: 0 0 9px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); padding: 10px 12px;
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-cardhead {
+  display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; color: var(--ink);
+}
+#st-panel .st-foot {
+  grid-column: 1/-1; grid-row: 2; display: flex; justify-content: space-between; gap: 8px;
+  padding: 8px 14px; border-top: 1px solid var(--border); background: var(--rail);
+  color: var(--muted); font: 11px/1.35 ui-monospace, monospace;
+}
+@container (max-width: 490px) {
+  #st-panel .st-content { display: block; }
+  #st-panel .st-nav {
+    flex-direction: row; overflow-x: auto; padding: 7px;
+    border-right: 0; border-bottom: 1px solid var(--border);
+  }
+  #st-panel .st-tab { flex: 0 0 auto; width: auto; min-height: 32px; }
+  #st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) { padding: 12px; }
+}
+
+/* Painted behind the menu; animations never intercept clicks. */
+#st-panel {
+  isolation: isolate;
+  border-color: #365a88 !important;
+  box-shadow: 0 18px 58px #020711aa, inset 0 1px #a5d9ff22;
+  background:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22320%22%20height%3D%22200%22%20fill%3D%22%23b9ddff%22%3E%3Ccircle%20cx%3D%2274%22%20cy%3D%22118%22%20r%3D%220.58%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%2223%22%20cy%3D%2254%22%20r%3D%220.38%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22111%22%20cy%3D%22154%22%20r%3D%220.92%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2286%22%20r%3D%220.72%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22175%22%20cy%3D%226%22%20r%3D%220.72%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22190%22%20cy%3D%22143%22%20r%3D%220.92%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22301%22%20cy%3D%22178%22%20r%3D%220.38%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22116%22%20cy%3D%2239%22%20r%3D%220.72%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22138%22%20cy%3D%22148%22%20r%3D%220.92%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22215%22%20cy%3D%2224%22%20r%3D%220.92%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%22176%22%20r%3D%220.38%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%2290%22%20r%3D%220.92%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22133%22%20cy%3D%22110%22%20r%3D%220.58%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2235%22%20r%3D%220.5%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22173%22%20cy%3D%22155%22%20r%3D%220.58%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%22182%22%20r%3D%220.92%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22169%22%20cy%3D%22160%22%20r%3D%220.38%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2239%22%20r%3D%220.72%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%2286%22%20cy%3D%22120%22%20r%3D%220.72%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22151%22%20cy%3D%22150%22%20r%3D%220.38%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%2297%22%20r%3D%220.5%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22192%22%20cy%3D%223%22%20r%3D%220.72%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22156%22%20r%3D%220.92%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22191%22%20cy%3D%2263%22%20r%3D%220.38%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%22166%22%20r%3D%220.58%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22183%22%20cy%3D%227%22%20r%3D%220.38%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22272%22%20cy%3D%22111%22%20r%3D%220.38%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%2215%22%20cy%3D%2235%22%20r%3D%220.72%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22312%22%20cy%3D%2214%22%20r%3D%220.92%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22220%22%20cy%3D%2265%22%20r%3D%220.72%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22108%22%20cy%3D%2236%22%20r%3D%220.5%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22299%22%20cy%3D%2285%22%20r%3D%220.5%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22147%22%20cy%3D%22159%22%20r%3D%220.72%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%2261%22%20cy%3D%2294%22%20r%3D%220.38%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22154%22%20cy%3D%22143%22%20r%3D%220.92%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22239%22%20cy%3D%2223%22%20r%3D%220.5%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22296%22%20cy%3D%2273%22%20r%3D%220.38%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22105%22%20cy%3D%22157%22%20r%3D%220.5%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22113%22%20cy%3D%22109%22%20r%3D%220.5%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22262%22%20cy%3D%22100%22%20r%3D%220.38%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22185%22%20r%3D%220.58%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%2243%22%20r%3D%220.72%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22206%22%20cy%3D%2265%22%20r%3D%220.5%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22155%22%20cy%3D%223%22%20r%3D%220.72%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22163%22%20cy%3D%2286%22%20r%3D%220.38%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22197%22%20cy%3D%22185%22%20r%3D%220.58%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22116%22%20cy%3D%22113%22%20r%3D%220.5%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%2286%22%20cy%3D%2228%22%20r%3D%220.58%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22270%22%20cy%3D%2273%22%20r%3D%220.72%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22200%22%20cy%3D%2241%22%20r%3D%220.5%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22201%22%20cy%3D%2251%22%20r%3D%220.92%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22102%22%20cy%3D%22161%22%20r%3D%220.92%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%22126%22%20r%3D%220.38%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22112%22%20r%3D%220.72%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22315%22%20cy%3D%22104%22%20r%3D%220.72%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22158%22%20cy%3D%2280%22%20r%3D%220.5%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22214%22%20cy%3D%2257%22%20r%3D%220.58%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22140%22%20cy%3D%2226%22%20r%3D%220.38%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22170%22%20cy%3D%2218%22%20r%3D%220.58%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22111%22%20cy%3D%2290%22%20r%3D%220.72%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22223%22%20cy%3D%22184%22%20r%3D%220.72%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22254%22%20cy%3D%2217%22%20r%3D%220.5%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22290%22%20cy%3D%22178%22%20r%3D%220.92%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%2247%22%20r%3D%220.38%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22297%22%20cy%3D%2253%22%20r%3D%220.58%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2287%22%20cy%3D%2232%22%20r%3D%220.72%22%20opacity%3D%220.67%22%2F%3E%3Ccircle%20cx%3D%22291%22%20cy%3D%2231%22%20r%3D%220.5%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2266%22%20cy%3D%22193%22%20r%3D%220.58%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22127%22%20cy%3D%2245%22%20r%3D%220.5%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22251%22%20cy%3D%223%22%20r%3D%220.38%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%22104%22%20r%3D%220.58%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2242%22%20cy%3D%22185%22%20r%3D%220.5%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2252%22%20cy%3D%22171%22%20r%3D%220.38%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%2249%22%20cy%3D%22100%22%20r%3D%220.58%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%22192%22%20r%3D%220.72%22%20opacity%3D%220.54%22%2F%3E%3Ccircle%20cx%3D%22161%22%20cy%3D%22133%22%20r%3D%220.58%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22147%22%20cy%3D%22103%22%20r%3D%220.5%22%20opacity%3D%220.39%22%2F%3E%3Ccircle%20cx%3D%22177%22%20cy%3D%2223%22%20r%3D%220.58%22%20opacity%3D%220.27%22%2F%3E%3Ccircle%20cx%3D%22188%22%20cy%3D%2261%22%20r%3D%220.38%22%20opacity%3D%220.67%22%2F%3E%3C%2Fsvg%3E"),
+    radial-gradient(ellipse at 87% 2%, #234879 0%, #142442 30%, transparent 62%),
+    radial-gradient(ellipse at 30% 105%, #16274e, transparent 63%),
+    #080f20 !important;
+  background-size: 320px 200px, auto, auto, auto !important;
+}
+#st-panel::before, #st-panel::after {
+  content: ""; pointer-events: none; position: absolute; z-index: -1;
+  top: 0; left: 0; width: 108px; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, #62aaff55 52%, #d4efff 95%);
+  border-radius: 100%; filter: drop-shadow(0 0 4px #a8deff);
+  animation: bonk-night-meteor 12s linear infinite;
+}
+#st-panel::after { left: 52%; animation-delay: 5.4s; width: 80px; }
+@keyframes bonk-night-meteor {
+  0%, 74% { opacity: 0; transform: translate(-75px, -43px) rotate(34deg); }
+  76% { opacity: .8; }
+  83% { opacity: .68; }
+  87%, 100% { opacity: 0; transform: translate(335px, 232px) rotate(34deg); }
+}
+#st-panel .st-header { background: #0a162be8; }
+#st-panel .st-nav { background: #0b1529dc; }
+#st-panel .st-foot { background: #081426e8; }
+#st-panel .st-mark {
+  background: linear-gradient(145deg,#c7e9ff,#65b7ff 72%);
+  box-shadow: 0 0 17px #68b7ff45; color: #0a203b;
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) {
+  background: transparent;
+}
+#st-panel :is([data-page="display"], [data-page="chat"], [data-page="visuals"]) .ui-card {
+  background: linear-gradient(160deg, #132644dd, #101c34ed);
+}
+@media (prefers-reduced-motion: reduce) {
+  #st-panel::before, #st-panel::after { animation: none; }
+  #st-panel * { transition: none !important; }
+}
+</style>
+<main><h1>Bonk menu</h1><p>Midnight theme · Interactive offline preview</p>
+<div id="st-panel">
+  <header class="st-header"><span class="st-mark" aria-hidden="true">✦</span><div class="st-title"><strong>Bonk menu</strong><small>Userscript interface</small></div><button id="st-toggle" title="Collapse menu" aria-label="Collapse menu" aria-controls="panels" aria-expanded="true">−</button></header>
+  <div class="st-content" id="panels">
+    <nav class="st-nav" aria-label="Menu sections">
+      <button class="st-tab active" data-nav="display" aria-current="page">Display</button>
+      <button class="st-tab" data-nav="chat">Chat</button>
+      <button class="st-tab" data-nav="visuals">Visuals</button>
+    </nav>
+    <section class="st-utility" data-page="display">
+      <div class="ui-header"><div class="ui-eyebrow">Preferences</div><div class="preview-titleline"><h2 class="ui-title">Display</h2><span class="preview-tag">01 / 03</span></div><p class="ui-desc">Only the display controls, grouped by what they change.</p></div>
+      <section class="ui-card"><div class="ui-cardhead"><strong>Performance</strong></div>
+        <label class="preview-row"><span>FPS counter<small>Show a small frame-rate badge</small></span><input type="checkbox" checked></label>
+      </section>
+      <section class="ui-card"><div class="ui-cardhead"><strong>Appearance</strong></div>
+        <label class="preview-row"><span>Dim screen<small>Lower the brightness of the display</small></span><input type="checkbox"></label>
+        <label class="preview-row"><span>Compact labels<small>Use less space for secondary text</small></span><input type="checkbox"></label>
+      </section>
+    </section>
+    <section class="st-utility" data-page="chat" hidden>
+      <div class="ui-header"><div class="ui-eyebrow">Preferences</div><div class="preview-titleline"><h2 class="ui-title">Chat</h2><span class="preview-tag">02 / 03</span></div><p class="ui-desc">Chat display options.</p></div>
+      <section class="ui-card"><div class="ui-cardhead"><strong>Readability</strong></div>
+        <label class="preview-row"><span>Timestamps</span><input type="checkbox" checked></label>
+        <label class="preview-row"><span>Keyword highlighting</span><input type="checkbox"></label>
+      </section>
+    </section>
+    <section class="st-utility" data-page="visuals" hidden>
+      <div class="ui-header"><div class="ui-eyebrow">Preferences</div><div class="preview-titleline"><h2 class="ui-title">Visuals</h2><span class="preview-tag">03 / 03</span></div><p class="ui-desc">Options for the overlay itself.</p></div>
+      <section class="ui-card"><div class="ui-cardhead"><strong>Overlay</strong></div>
+        <label class="preview-row"><span>High contrast labels</span><input type="checkbox"></label>
+      </section>
+    </section>
+    <footer class="st-foot"><span>MIDNIGHT</span><span>OFFLINE PREVIEW</span></footer>
+  </div>
+</div></main>
+<script>
+const tabs = document.querySelectorAll('[data-nav]');
+const pages = document.querySelectorAll('[data-page]');
+for (const tab of tabs) tab.addEventListener('click', () => {
+  for (const item of tabs) {
+    item.classList.toggle('active', item === tab);
+    if (item === tab) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
+  for (const page of pages) page.hidden = page.dataset.page !== tab.dataset.nav;
+});
+const toggle = document.querySelector('#st-toggle');
+const panel = document.querySelector('#panels');
+toggle.addEventListener('click', () => {
+  panel.hidden = !panel.hidden;
+  toggle.setAttribute('aria-expanded', String(!panel.hidden));
+  toggle.setAttribute('aria-label', panel.hidden ? 'Expand menu' : 'Collapse menu');
+  toggle.title = toggle.getAttribute('aria-label');
+  toggle.textContent = panel.hidden ? '+' : '−';
+});
+</script></html>
