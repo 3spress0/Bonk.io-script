@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Self-contained offline visual mockup of a compact Midnight menu.">
+  <title>Midnight menu · Offline mockup</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #070d19;
+      --panel: #0a1527;
+      --rail: #0b1629;
+      --surface: #11223b;
+      --surface-hover: #172b47;
+      --ink: #eef5ff;
+      --muted: #b4c6df;
+      --quiet: #8fa6c3;
+      --accent: #91d4ff;
+      --accent-strong: #6bbcff;
+      --line: rgb(145 212 255 / 13%);
+      --line-strong: rgb(145 212 255 / 24%);
+      --focus: #b5e5ff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 16% 0%, rgb(36 67 112 / 27%), transparent 43rem),
+        radial-gradient(ellipse at 95% 92%, rgb(20 44 80 / 20%), transparent 36rem),
+        var(--page);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    button, input, select { font: inherit; }
+    button:focus-visible, select:focus-visible, input[type="range"]:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 3px;
+    }
+
+    .page-wrap {
+      width: min(100% - 48px, 1040px);
+      margin: 0 auto;
+      padding: 34px 0 48px;
+    }
+
+    .page-intro {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      margin: 0 0 18px;
+    }
+
+    .page-intro .eyebrow,
+    .page-kicker,
+    .nav-label,
+    .section-index {
+      color: var(--accent);
+      font: 650 10px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .page-intro h1 {
+      margin: 4px 0 1px;
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.15;
+      letter-spacing: -.035em;
+    }
+
+    .page-intro p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .offline-badge,
+    .preview-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+      min-height: 30px;
+      padding: 5px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      color: #cceaff;
+      background: rgb(12 29 51 / 72%);
+      font: 650 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .065em;
+      text-transform: uppercase;
+    }
+
+    .offline-badge::before,
+    .preview-state::before,
+    .footer-dot {
+      width: 6px;
+      height: 6px;
+      flex: 0 0 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px rgb(106 192 255 / 62%);
+      content: "";
+    }
+
+    .app-shell {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      border: 1px solid rgb(89 132 181 / 37%);
+      border-radius: 18px;
+      background:
+        radial-gradient(ellipse at 92% 0%, rgb(35 69 113 / 26%), transparent 48%),
+        linear-gradient(145deg, rgb(13 27 48 / 98%), rgb(7 15 28 / 98%));
+      box-shadow: 0 28px 80px rgb(0 0 0 / 43%), inset 0 1px rgb(205 235 255 / 5%);
+    }
+
+    .night-sky {
+      position: absolute;
+      z-index: 0;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background:
+        radial-gradient(1px 1px at 8% 27%, rgb(207 232 255 / 60%) 95%, transparent),
+        radial-gradient(1px 1px at 19% 75%, rgb(207 232 255 / 42%) 95%, transparent),
+        radial-gradient(1px 1px at 31% 16%, rgb(207 232 255 / 38%) 95%, transparent),
+        radial-gradient(1px 1px at 46% 88%, rgb(207 232 255 / 48%) 95%, transparent),
+        radial-gradient(1px 1px at 59% 32%, rgb(207 232 255 / 52%) 95%, transparent),
+        radial-gradient(1px 1px at 73% 69%, rgb(207 232 255 / 40%) 95%, transparent),
+        radial-gradient(1px 1px at 87% 22%, rgb(207 232 255 / 54%) 95%, transparent),
+        radial-gradient(1px 1px at 95% 82%, rgb(207 232 255 / 34%) 95%, transparent);
+      opacity: .68;
+    }
+
+    .meteor {
+      position: absolute;
+      top: 0;
+      left: 16%;
+      width: 116px;
+      height: 1px;
+      border-radius: 50%;
+      opacity: 0;
+      background: linear-gradient(90deg, transparent, rgb(117 190 255 / 45%) 48%, #e4f5ff 96%);
+      filter: drop-shadow(0 0 4px rgb(145 212 255 / 90%));
+      transform: rotate(34deg);
+      animation: shooting-star 19s linear infinite;
+    }
+
+    .meteor--two {
+      top: 14%;
+      left: 57%;
+      width: 82px;
+      animation-delay: 8.5s;
+      animation-duration: 23s;
+    }
+
+    @keyframes shooting-star {
+      0%, 77% { opacity: 0; transform: translate3d(-150px, -95px, 0) rotate(34deg); }
+      79% { opacity: .76; }
+      86% { opacity: .58; transform: translate3d(310px, 198px, 0) rotate(34deg); }
+      89%, 100% { opacity: 0; transform: translate3d(390px, 250px, 0) rotate(34deg); }
+    }
+
+    .topbar,
+    .workspace,
+    .shell-footer { position: relative; z-index: 1; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 70px;
+      padding: 13px 21px;
+      border-bottom: 1px solid var(--line);
+      background: rgb(7 16 30 / 78%);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      place-items: center;
+      border: 1px solid rgb(204 237 255 / 38%);
+      border-radius: 11px;
+      color: #09213a;
+      background: linear-gradient(145deg, #c6eaff, #6fbfff 74%);
+      box-shadow: 0 0 19px rgb(90 176 255 / 23%);
+      font-size: 19px;
+      line-height: 1;
+    }
+
+    .brand-copy { min-width: 0; }
+    .brand-copy strong { display: block; font-size: 14px; font-weight: 720; letter-spacing: -.01em; }
+    .brand-copy small { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 190px minmax(0, 1fr);
+      min-height: 490px;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 20px 11px 15px;
+      border-right: 1px solid var(--line);
+      background: rgb(8 18 33 / 68%);
+    }
+
+    .nav-label { margin: 0 10px 9px; color: #9fb8d4; }
+
+    .nav-tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 39px;
+      padding: 7px 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      color: var(--muted);
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      transition: color .16s ease, background-color .16s ease, border-color .16s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--ink);
+      background: rgb(19 39 65 / 75%);
+    }
+
+    .nav-tab[aria-selected="true"] {
+      border-color: rgb(103 164 216 / 23%);
+      color: #d9f1ff;
+      background: linear-gradient(90deg, rgb(42 86 130 / 40%), rgb(20 45 73 / 70%));
+    }
+
+    .nav-tab[aria-selected="true"]::before {
+      position: absolute;
+      top: 7px;
+      bottom: 7px;
+      left: -1px;
+      width: 2px;
+      border-radius: 0 3px 3px 0;
+      background: var(--accent);
+      box-shadow: 0 0 10px rgb(119 195 255 / 56%);
+      content: "";
+    }
+
+    .nav-icon {
+      display: grid;
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      place-items: center;
+      color: #9db4d0;
+    }
+
+    .nav-icon svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-tab[aria-selected="true"] .nav-icon { color: var(--accent); }
+    .nav-tab-label { flex: 1; font-size: 13px; font-weight: 560; }
+    .nav-tab-index { color: #8299b4; font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .nav-tab[aria-selected="true"] .nav-tab-index { color: #b6ddf7; }
+
+    .sidebar-note {
+      display: grid;
+      grid-template-columns: 19px minmax(0, 1fr);
+      gap: 0 8px;
+      margin: auto 3px 0;
+      padding: 13px 7px 0;
+      border-top: 1px solid var(--line);
+      color: #c8d8eb;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .sidebar-note .note-star { grid-row: span 2; color: var(--accent); font-size: 15px; }
+    .sidebar-note small { margin-top: 2px; color: var(--quiet); font-size: 10px; }
+
+    .content {
+      min-width: 0;
+      padding: 27px clamp(22px, 4vw, 42px) 25px;
+      background: rgb(8 17 31 / 13%);
+    }
+
+    .page-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      margin: 0 0 24px;
+    }
+
+    .page-kicker { margin: 0 0 6px; }
+    .page-heading h2 { margin: 0; font-size: 24px; line-height: 1.14; letter-spacing: -.035em; font-weight: 720; }
+    .page-description { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+    .page-count { padding-top: 4px; color: var(--quiet); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+    .page-count strong { color: var(--accent); font-weight: 650; }
+
+    .settings-section + .settings-section {
+      margin-top: 17px;
+      padding-top: 17px;
+      border-top: 1px solid var(--line);
+    }
+
+    .section-heading {
+      display: grid;
+      grid-template-columns: 25px minmax(0, 1fr);
+      gap: 9px;
+      align-items: start;
+      margin-bottom: 6px;
+    }
+
+    .section-index { padding-top: 3px; color: #86cfff; font-size: 9px; }
+    .section-heading h3 { margin: 0; font-size: 13px; line-height: 1.35; font-weight: 680; }
+    .section-heading p { margin: 2px 0 0; color: var(--muted); font-size: 11.5px; }
+
+    .setting-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 18px;
+      min-height: 57px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgb(145 212 255 / 10%);
+    }
+
+    .setting-row:last-child { border-bottom: 0; }
+    .setting-copy { min-width: 0; }
+    .setting-copy > label,
+    .setting-name { display: block; color: #eaf3ff; font-size: 13px; line-height: 1.35; font-weight: 560; cursor: pointer; }
+    .setting-copy p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+
+    .switch-control { position: relative; display: inline-flex; width: 39px; height: 23px; flex: 0 0 39px; align-items: center; }
+    .switch-control input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      opacity: 0;
+    }
+    .switch-track {
+      display: block;
+      width: 39px;
+      height: 23px;
+      padding: 3px;
+      border: 1px solid rgb(153 177 207 / 36%);
+      border-radius: 999px;
+      background: #17243a;
+      cursor: pointer;
+      transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+    }
+    .switch-track::after {
+      display: block;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #b7c7da;
+      box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+      content: "";
+      transition: transform .16s ease, background-color .16s ease;
+    }
+    .switch-control input:checked + .switch-track {
+      border-color: rgb(117 195 249 / 70%);
+      background: #27618d;
+    }
+    .switch-control input:checked + .switch-track::after {
+      transform: translateX(16px);
+      background: #eff9ff;
+    }
+    .switch-control input:focus-visible + .switch-track { outline: 2px solid var(--focus); outline-offset: 3px; }
+    .switch-control:hover .switch-track { border-color: rgb(145 212 255 / 65%); }
+
+    .select-wrap { position: relative; display: inline-flex; min-width: 124px; }
+    .select-wrap::after {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 7px;
+      height: 7px;
+      border-right: 1.5px solid #bad9f0;
+      border-bottom: 1.5px solid #bad9f0;
+      content: "";
+      pointer-events: none;
+      transform: rotate(45deg);
+    }
+    .select-wrap select {
+      width: 100%;
+      min-height: 34px;
+      padding: 6px 31px 6px 10px;
+      appearance: none;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      color: #e6f2ff;
+      background: rgb(15 31 52 / 92%);
+      cursor: pointer;
+    }
+    .select-wrap select:hover { border-color: rgb(145 212 255 / 50%); background-color: var(--surface-hover); }
+
+    .range-control { display: flex; align-items: center; gap: 10px; min-width: 154px; }
+    .range-control input[type="range"] { width: 118px; height: 18px; margin: 0; accent-color: var(--accent-strong); cursor: pointer; }
+    .range-control output { min-width: 34px; color: #d7edff; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: right; }
+
+    .shell-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 39px;
+      padding: 9px 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      background: rgb(6 14 26 / 76%);
+      font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .025em;
+    }
+    .footer-status { display: inline-flex; align-items: center; gap: 8px; }
+    .footer-dot { width: 5px; height: 5px; flex-basis: 5px; }
+    .footer-note { color: #93a9c3; text-align: right; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 700px) {
+      .page-wrap { width: min(100% - 28px, 1040px); padding-top: 23px; }
+      .workspace { grid-template-columns: 168px minmax(0, 1fr); }
+      .sidebar { padding-inline: 8px; }
+      .content { padding-inline: 23px; }
+      .page-heading { margin-bottom: 20px; }
+    }
+
+    @media (max-width: 600px) {
+      .page-wrap { width: min(100% - 24px, 1040px); padding-top: 18px; }
+      .page-intro { align-items: flex-start; margin-bottom: 13px; }
+      .page-intro p { max-width: 240px; font-size: 12px; }
+      .offline-badge { margin-top: 8px; font-size: 9px; }
+      .app-shell { border-radius: 15px; }
+      .topbar { min-height: 61px; padding: 10px 14px; }
+      .brand-mark { width: 35px; height: 35px; flex-basis: 35px; }
+      .workspace { display: block; min-height: 0; }
+      .sidebar { display: block; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .nav-label, .sidebar-note { display: none; }
+      .nav-tabs { flex-direction: row; gap: 3px; overflow-x: auto; padding: 0 0 1px; scrollbar-width: thin; scrollbar-color: #385978 transparent; }
+      .nav-tab { flex: 0 0 auto; justify-content: center; gap: 7px; width: auto; min-height: 39px; padding: 7px 12px; }
+      .nav-tab[aria-selected="true"]::before { top: auto; right: 12px; bottom: 0; left: 12px; width: auto; height: 2px; border-radius: 3px 3px 0 0; }
+      .nav-tab-index { display: none; }
+      .content { padding: 22px 17px 18px; }
+      .page-heading { margin-bottom: 18px; }
+      .shell-footer { padding-inline: 13px; }
+    }
+
+    @media (max-width: 380px) {
+      .offline-badge { padding-inline: 7px; gap: 6px; font-size: 8px; }
+      .brand-copy small { font-size: 10px; }
+      .nav-tab { padding-inline: 10px; }
+      .page-heading h2 { font-size: 22px; }
+      .setting-row { gap: 12px; }
+      .range-control { min-width: 132px; gap: 7px; }
+      .range-control input[type="range"] { width: 95px; }
+      .select-wrap { min-width: 112px; }
+      .footer-note { max-width: 115px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+      .meteor { animation: none !important; opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="page-intro">
+      <div>
+        <div class="eyebrow">THEME STUDY · MIDNIGHT</div>
+        <h1>Compact menu mockup</h1>
+        <p>Offline visual concept with preview-only controls.</p>
+      </div>
+      <span class="offline-badge">Offline · no game connection</span>
+    </header>
+
+    <section class="app-shell" aria-label="Midnight menu visual mockup">
+      <div class="night-sky" aria-hidden="true">
+        <span class="meteor"></span>
+        <span class="meteor meteor--two"></span>
+      </div>
+
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <span class="brand-copy">
+            <strong>Bonk menu</strong>
+            <small>Midnight interface concept</small>
+          </span>
+        </div>
+        <span class="preview-state">Preview only</span>
+      </header>
+
+      <div class="workspace">
+        <aside class="sidebar">
+          <p class="nav-label">Settings</p>
+          <nav class="nav-tabs" role="tablist" aria-label="Menu sections" aria-orientation="vertical">
+            <button class="nav-tab" id="tab-display" type="button" role="tab" aria-selected="true" aria-controls="panel-display" tabindex="0" data-tab="panel-display">
+              <span class="nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20"><rect x="2.75" y="3.25" width="14.5" height="13.5" rx="2"></rect><path d="M6 7h8M6 10h5M6 13h3"></path></svg>
+              </span>
+              <span class="nav-tab-label">Display</span><span class="nav-tab-index">01</span>
+            </button>
+            <button class="nav-tab" id="tab-chat" type="button" role="tab" aria-selected="false" aria-controls="panel-chat" tabindex="-1" data-tab="panel-chat">
+              <span class="nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20"><path d="M3.2 4.1h13.6v9.2H9l-4.2 3v-3H3.2z"></path><path d="M6.5 7.4h7M6.5 10h4.8"></path></svg>
+              </span>
+              <span class="nav-tab-label">Chat</span><span class="nav-tab-index">02</span>
+            </button>
+            <button class="nav-tab" id="tab-visuals" type="button" role="tab" aria-selected="false" aria-controls="panel-visuals" tabindex="-1" data-tab="panel-visuals">
+              <span class="nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20"><path d="M10 2.5 11.7 8.3 17.5 10l-5.8 1.7L10 17.5l-1.7-5.8L2.5 10l5.8-1.7z"></path><path d="m15.1 3.1.5 1.8 1.8.5-1.8.5-.5 1.8-.5-1.8-1.8-.5 1.8-.5z"></path></svg>
+              </span>
+              <span class="nav-tab-label">Visuals</span><span class="nav-tab-index">03</span>
+            </button>
+          </nav>
+          <div class="sidebar-note"><span class="note-star" aria-hidden="true">✦</span><span>Example controls</span><small>Local to this mockup.</small></div>
+        </aside>
+
+        <main class="content" id="menu-content">
+          <section class="panel-page" id="panel-display" role="tabpanel" aria-labelledby="tab-display" tabindex="0" data-page>
+            <div class="page-heading">
+              <div>
+                <p class="page-kicker">PREFERENCES · DISPLAY</p>
+                <h2>Display</h2>
+                <p class="page-description">Keep the interface clear and comfortable.</p>
+              </div>
+              <div class="page-count"><strong>01</strong> / 03</div>
+            </div>
+
+            <section class="settings-section" aria-labelledby="display-interface">
+              <div class="section-heading">
+                <span class="section-index">01</span>
+                <div><h3 id="display-interface">Interface</h3><p>What stays visible on screen.</p></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="display-fps">FPS counter</label><p>Show a small frame-rate badge.</p></div>
+                <span class="switch-control"><input id="display-fps" type="checkbox" role="switch" checked><label class="switch-track" for="display-fps"><span class="sr-only">Toggle FPS counter</span></label></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="display-labels">Compact labels</label><p>Reduce secondary text in the menu.</p></div>
+                <span class="switch-control"><input id="display-labels" type="checkbox" role="switch"><label class="switch-track" for="display-labels"><span class="sr-only">Toggle compact labels</span></label></span>
+              </div>
+            </section>
+
+            <section class="settings-section" aria-labelledby="display-appearance">
+              <div class="section-heading">
+                <span class="section-index">02</span>
+                <div><h3 id="display-appearance">Appearance</h3><p>Fine-tune the visual balance.</p></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="menu-scale">Menu scale</label><p>Size of the interface in this preview.</p></div>
+                <span class="select-wrap"><select id="menu-scale" aria-label="Menu scale"><option>90%</option><option selected>100%</option><option>110%</option></select></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="screen-dim">Screen dimmer</label><p>Example intensity for a softer backdrop.</p></div>
+                <span class="range-control"><input id="screen-dim" type="range" min="0" max="40" value="18" data-output="screen-dim-value" aria-label="Screen dimmer"><output id="screen-dim-value" for="screen-dim">18%</output></span>
+              </div>
+            </section>
+          </section>
+
+          <section class="panel-page" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" tabindex="0" data-page hidden>
+            <div class="page-heading">
+              <div>
+                <p class="page-kicker">PREFERENCES · CHAT</p>
+                <h2>Chat</h2>
+                <p class="page-description">A calmer, easier-to-scan conversation view.</p>
+              </div>
+              <div class="page-count"><strong>02</strong> / 03</div>
+            </div>
+
+            <section class="settings-section" aria-labelledby="chat-readability">
+              <div class="section-heading">
+                <span class="section-index">01</span>
+                <div><h3 id="chat-readability">Readability</h3><p>Small details that make messages easier to follow.</p></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="chat-timestamps">Timestamps</label><p>Add a subtle time to each message.</p></div>
+                <span class="switch-control"><input id="chat-timestamps" type="checkbox" role="switch" checked><label class="switch-track" for="chat-timestamps"><span class="sr-only">Toggle timestamps</span></label></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="chat-highlight">Keyword highlights</label><p>Emphasize chosen words in the feed.</p></div>
+                <span class="switch-control"><input id="chat-highlight" type="checkbox" role="switch"><label class="switch-track" for="chat-highlight"><span class="sr-only">Toggle keyword highlights</span></label></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="chat-repeat">Collapse repeats</label><p>Group identical lines shown in a row.</p></div>
+                <span class="switch-control"><input id="chat-repeat" type="checkbox" role="switch" checked><label class="switch-track" for="chat-repeat"><span class="sr-only">Toggle collapsing repeated lines</span></label></span>
+              </div>
+            </section>
+
+            <section class="settings-section" aria-labelledby="chat-format">
+              <div class="section-heading">
+                <span class="section-index">02</span>
+                <div><h3 id="chat-format">Message format</h3><p>Comfortable defaults for this visual sample.</p></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="chat-size">Text size</label><p>Choose a preview reading size.</p></div>
+                <span class="select-wrap"><select id="chat-size" aria-label="Chat text size"><option>Compact</option><option selected>Comfortable</option><option>Large</option></select></span>
+              </div>
+            </section>
+          </section>
+
+          <section class="panel-page" id="panel-visuals" role="tabpanel" aria-labelledby="tab-visuals" tabindex="0" data-page hidden>
+            <div class="page-heading">
+              <div>
+                <p class="page-kicker">PREFERENCES · VISUALS</p>
+                <h2>Visuals</h2>
+                <p class="page-description">Keep overlay details tidy and legible.</p>
+              </div>
+              <div class="page-count"><strong>03</strong> / 03</div>
+            </div>
+
+            <section class="settings-section" aria-labelledby="visual-overlay">
+              <div class="section-heading">
+                <span class="section-index">01</span>
+                <div><h3 id="visual-overlay">Overlay</h3><p>Example presentation options for the play area.</p></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="visual-names">Name tags</label><p>Keep player names easy to pick out.</p></div>
+                <span class="switch-control"><input id="visual-names" type="checkbox" role="switch" checked><label class="switch-track" for="visual-names"><span class="sr-only">Toggle name tags</span></label></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="visual-rings">Player rings</label><p>Use a light outline around each player.</p></div>
+                <span class="switch-control"><input id="visual-rings" type="checkbox" role="switch"><label class="switch-track" for="visual-rings"><span class="sr-only">Toggle player rings</span></label></span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="visual-contrast">High-contrast labels</label><p>Increase label contrast against the map.</p></div>
+                <span class="switch-control"><input id="visual-contrast" type="checkbox" role="switch"><label class="switch-track" for="visual-contrast"><span class="sr-only">Toggle high-contrast labels</span></label></span>
+              </div>
+            </section>
+
+            <section class="settings-section" aria-labelledby="visual-balance">
+              <div class="section-heading">
+                <span class="section-index">02</span>
+                <div><h3 id="visual-balance">Balance</h3><p>Adjust the strength of this illustrative overlay.</p></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy"><label for="overlay-opacity">Overlay opacity</label><p>Lower values keep the play area in focus.</p></div>
+                <span class="range-control"><input id="overlay-opacity" type="range" min="20" max="100" value="72" data-output="overlay-opacity-value" aria-label="Overlay opacity"><output id="overlay-opacity-value" for="overlay-opacity">72%</output></span>
+              </div>
+            </section>
+          </section>
+        </main>
+      </div>
+
+      <footer class="shell-footer">
+        <span class="footer-status"><span class="footer-dot" aria-hidden="true"></span>Example controls · local to this page</span>
+        <span class="footer-note">No live game connection</span>
+      </footer>
+    </section>
+  </div>
+
+  <script>
+    // The only behavior in this file is local preview navigation and range labels.
+    // Example switches and selects do not connect to or modify a game.
+    (() => {
+      const tablist = document.querySelector('[role="tablist"]');
+      const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+      const pages = [...document.querySelectorAll('[role="tabpanel"]')];
+      const phoneTabs = window.matchMedia('(max-width: 600px)');
+      const syncTabOrientation = () => tablist.setAttribute('aria-orientation', phoneTabs.matches ? 'horizontal' : 'vertical');
+      syncTabOrientation();
+      if (phoneTabs.addEventListener) phoneTabs.addEventListener('change', syncTabOrientation);
+      else phoneTabs.addListener(syncTabOrientation);
+
+      function activateTab(tab, moveFocus = false) {
+        for (const item of tabs) {
+          const selected = item === tab;
+          item.setAttribute('aria-selected', String(selected));
+          item.tabIndex = selected ? 0 : -1;
+        }
+        for (const page of pages) page.hidden = page.id !== tab.getAttribute('aria-controls');
+        if (moveFocus) tab.focus();
+      }
+
+      tabs.forEach(tab => tab.addEventListener('click', () => activateTab(tab)));
+      tablist.addEventListener('keydown', event => {
+        const index = tabs.indexOf(document.activeElement);
+        if (index < 0) return;
+        let next = index;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        activateTab(tabs[next], true);
+      });
+
+      document.querySelectorAll('input[type="range"][data-output]').forEach(range => {
+        const output = document.getElementById(range.dataset.output);
+        const update = () => {
+          output.value = `${range.value}%`;
+          range.setAttribute('aria-valuetext', `${range.value} percent`);
+        };
+        range.addEventListener('input', update);
+        update();
+      });
+    })();
+  </script>
+</body>
+</html>
