@@ -544,6 +544,111 @@
   #st-panel::before, #st-panel::after { animation: none; }
   #st-panel * { transition: none !important; }
 }
+
+/* Reviewed Midnight mockup: shared menu presentation only. */
+#st-panel {
+  --night-line: rgb(145 212 255 / 13%);
+  --night-line-strong: rgb(145 212 255 / 24%);
+  --night-muted: #b4c6df;
+  --night-text: #eef5ff;
+  --night-focus: #b5e5ff;
+}
+#st-panel .st-header {
+  background: rgb(7 16 30 / 78%);
+  border-bottom-color: var(--night-line);
+}
+#st-panel .st-title strong {
+  color: var(--night-text);
+  letter-spacing: -.01em;
+}
+#st-panel .st-title small { color: var(--night-muted); }
+#st-panel .st-nav {
+  background: rgb(8 18 33 / 68%);
+  border-color: var(--night-line);
+}
+#st-panel .st-tab {
+  position: relative;
+  color: var(--night-muted);
+}
+#st-panel .st-tab:hover {
+  background: rgb(19 39 65 / 75%);
+  color: var(--night-text);
+}
+#st-panel .st-tab.active,
+#st-panel .st-tab[aria-current="page"],
+#st-panel .st-tab[aria-selected="true"] {
+  border-color: rgb(103 164 216 / 23%);
+  color: #d9f1ff;
+  background: linear-gradient(90deg, rgb(42 86 130 / 40%), rgb(20 45 73 / 70%));
+}
+#st-panel .st-tab.active::before { color: #d9f1ff; }
+#st-panel .st-tab.active::after,
+#st-panel .st-tab[aria-current="page"]::after,
+#st-panel .st-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 7px auto 7px -1px;
+  width: 2px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  pointer-events: none;
+}
+#st-panel .st-layout,
+#st-panel .st-utility,
+#st-panel .st-trace {
+  min-width: 0;
+  background: rgb(8 17 31 / 13%);
+}
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-header { margin-bottom: 15px; }
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-eyebrow {
+  color: #91d4ff;
+  letter-spacing: .12em;
+}
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-title {
+  color: var(--night-text);
+  font-size: 23px;
+  line-height: 1.15;
+  letter-spacing: -.03em;
+}
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-desc,
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-note {
+  color: var(--night-muted);
+}
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-note.ui-warning { color: #edc989; }
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-card {
+  background: rgb(13 27 47 / 47%);
+  border-color: var(--night-line);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-cardhead {
+  border-bottom: 1px solid var(--night-line);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+#st-panel :is(.st-layout,.st-utility,.st-trace) .ui-cardhead strong { color: var(--night-text); }
+#st-panel :is(button,input,select,textarea):focus-visible {
+  outline-color: var(--night-focus);
+}
+#st-panel .st-foot { border-color: var(--night-line); }
+@container (max-width: 600px) {
+  #st-panel .st-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--night-line);
+    scrollbar-width: thin;
+    scrollbar-color: #385978 transparent;
+  }
+  #st-panel .st-tab.active::after,
+  #st-panel .st-tab[aria-current="page"]::after,
+  #st-panel .st-tab[aria-selected="true"]::after {
+    inset: auto 9px 0;
+    width: auto;
+    height: 2px;
+    border-radius: 3px 3px 0 0;
+  }
+}
 </style><div class="st-header"><span class="st-mark">✦</span><span class="st-title"><strong>Bonk menu</strong><small>Private room tools</small></span><button id="st-all-off" title="Turn every behavioral module off at once" aria-label="All modules off" style="font-size:12px">⏹</button><button id="st-toggle" title="Collapse menu" aria-label="Collapse menu">−</button></div><div class="st-content"><div class="st-nav" style="flex-wrap:wrap" role="tablist" aria-label="Menu sections"><button class="st-tab active" data-nav="teleport" role="tab">Teleport</button><button class="st-tab" data-nav="gameplay" role="tab">Gameplay</button><button class="st-tab" data-nav="chat" role="tab">Chat</button><button class="st-tab" data-nav="display" role="tab">Display</button><button class="st-tab" data-nav="diagnostics" role="tab">Diagnostics</button><button class="st-tab" data-nav="network" role="tab">Network</button><button class="st-tab" data-nav="visuals" role="tab">Visuals</button><button class="st-tab" data-nav="rooms" role="tab">Rooms</button></div><div class="st-layout" data-page="teleport"><div class="st-side"><b>Teleport</b><small>Test mode</small></div><div class="st-main"><div class="st-heading">Click Teleport <small> | Experimental host tool</small></div><p class="st-tip">Private room with consenting players. Calibrate by clicking your ball in two positions.</p><div class="st-actions"><button id="st-cal">Calibrate</button><button id="st-tp">Click to teleport</button><button id="st-pick">Pick coordinates: off</button><button id="st-grid">Coordinate grid: off</button><label>Checkpoint <select id="st-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label><button id="st-check-save">Save checkpoint</button><button id="st-check-go">Return to checkpoint</button></div><div style="margin-top:10px"><label>X <input id="st-x" type="number" step="any" style="width:70px"></label> <label>Y <input id="st-y" type="number" step="any" style="width:70px"></label> <button id="st-coord-go">Go to coordinates</button><div id="st-tp-history" style="margin-top:4px"></div></div><div style="margin-top:10px"><label>Nudge distance <input id="st-nudge-distance" type="number" value="1" min="0.1" max="25" step="0.1" style="width:70px"></label> <button id="st-nudge-left">←</button><button id="st-nudge-right">→</button><button id="st-nudge-up">↑</button><button id="st-nudge-down">↓</button></div><p class="st-caption">STATUS</p><p id="st-status"></p><p id="st-debug"></p></div></div><div class="st-utility" data-page="display" hidden><b>DISPLAY &amp; CONTROLS</b><div><button id="st-fullscreen">Fullscreen</button><button id="st-chat">Hide chat</button><button id="st-chatpos">Chat position</button><button id="st-rainbow">Accent: default</button><button id="st-reset-window">Reset window position</button></div><label>Menu key <input id="st-hotkey" readonly title="Click and press a key" value="Delete"></label> <span style="font-size:11px;color:#b6c7cc">Click field, then press a key</span></div><div class="st-utility" data-page="gameplay" hidden><b>EXPERIMENTAL MODULES</b><div><button id="st-ai">Autonomous bot: off</button><button id="st-bow">Bow aimbot: off</button><button id="st-heavy">Auto-heavy: off</button><button id="st-grapple">Auto-grapple: off</button><button id="st-quick">Quick start</button><button id="st-afk">Anti-AFK pulse: off</button><button id="st-trajectory">Trajectory: off</button><label>Launch X <input id="st-launch-x" type="number" value="0" min="-25" max="25" style="width:60px"></label><label>Y <input id="st-launch-y" type="number" value="-10" min="-25" max="25" style="width:60px"></label><button id="st-launch">Launch</button><button id="st-stop">Stop movement</button></div><div style="font-size:11px;color:#bfd0d8;margin-top:6px">Bots: private games with consent. Heavy uses Space; hold G for grapple (Z). Bow: hold Z to aim. Avoid running bots together.</div><label style="display:block;margin-top:8px">Room search <input id="st-room-search" type="text" placeholder="Room name" style="width:150px"></label><div><button id="st-freejoin">Free-join: off</button><span style="font-size:11px;color:#ffcd82"> Experimental; private rooms. Mixed-team games are skipped.</span></div><label style="display:block;margin-top:6px">Heavy mode <select id="st-heavy-mode"><option value="collision">collision predict</option><option value="proximity">proximity only</option></select></label><div style="margin-top:6px"><button id="st-bow-auto">Bow auto-release: off</button> <label style="font-size:11px;color:#bfd0d8">AFK every <input id="st-afk-secs" type="number" min="15" max="300" value="60" style="width:60px"> s</label></div><p style="margin:8px 0 4px">Room activity</p><div id="st-activity" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No events yet</div></div><div class="st-utility" data-page="chat" hidden><b>CHAT TOOLS</b><div><button id="st-highlight">Chat highlights: off</button></div><p style="color:#bfd0d8;font-size:12px">Save a message, then insert it into chat. You send it yourself.</p><input id="st-macro" type="text" maxlength="150" placeholder="Write a chat macro" style="width:min(270px,85%)"><button id="st-save-macro">Save</button><button id="st-insert-macro">Insert into chat</button><p style="font-size:12px;color:#b6c7cc">Local notes</p><textarea id="st-notes" maxlength="3000" placeholder="Private notes stored in this browser" style="width:95%;height:70px;background:#17232a;color:#fff"></textarea><button id="st-save-notes">Save notes</button><div id="st-macrobar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:6px">Quick macros: F1–F6 (click to set, then click to insert).</p></div><div class="st-utility" data-page="network" hidden><b>NETWORK EXPERIMENTS</b><p style="font-size:12px;color:#ffcd82">Private rooms only. Delayed pings can disconnect you. Addresses are sensitive.</p><label>Ping delay ms <input id="st-ping-ms" type="number" min="0" max="2000" value="0"></label><button id="st-ping-set">Apply delay</button><p id="st-ping-status">Ping delay: off</p><button id="st-ip-toggle">IP capture: off</button><button id="st-ip-clear">Clear addresses</button><pre id="st-ip-list" style="max-height:90px;overflow:auto;white-space:pre-wrap;color:#ffdd92">Not capturing</pre></div><div class="st-trace" data-page="diagnostics" hidden><div class="st-tracehead"><b>BUTTON TRACER · OFF</b><button id="st-debug-console">Console: on</button><button id="st-record">Start</button><button id="st-clear">Clear</button><button id="st-copy">Copy</button></div><textarea id="st-trace-log" readonly aria-label="Button trace" placeholder="Start tracing, then press buttons in the game."></textarea><pre id="st-patch-report" style="max-height:140px;overflow:auto;margin-top:10px">Not patched yet.</pre></div><div class="st-utility" data-page="visuals" hidden><b>VISUALS &amp; HUD</b><div><button id="st-esp-lines">ESP lines: off</button><button id="st-esp-rings">Player rings: off</button><button id="st-esp-names">Name tags: off</button><button id="st-hitbox">Hitbox ring: off</button><button id="st-vectors">Velocity vectors: off</button><button id="st-deathline">Death line: off</button><button id="st-arrowpath">Arrow preview: off</button><button id="st-hud">HUD: off</button><button id="st-fps">FPS counter: off</button><button id="st-screenshot">Screenshot</button></div><label style="display:block;margin-top:8px">Zoom <input id="st-zoom" type="range" min="50" max="200" value="100" style="vertical-align:middle"> <span id="st-zoom-val" style="font-size:11px;color:#bfd0d8">100%</span> <button id="st-zoom-reset">Reset</button></label><label style="display:block;margin-top:6px">Dimmer <input id="st-dim" type="range" min="0" max="80" value="0" style="vertical-align:middle"> <span id="st-dim-val" style="font-size:11px;color:#bfd0d8">0%</span></label><label style="display:block;margin-top:6px">Hide player <input id="st-hide-name" type="text" placeholder="username" style="width:150px"> <button id="st-hide-add">Hide</button> <button id="st-hide-clear">Show all</button></label><p style="font-size:11px;color:#bfd0d8;margin-top:6px">ESP draws in the world overlay (needs a round). Zoom is CSS-based; recalibrate teleport after zooming. Hide also masks their skin as a white circle.</p></div><div class="st-utility" data-page="rooms" hidden><b>ROOMS, CHAT &amp; STATS</b><div><button id="st-watch">Room watcher: off</button><button id="st-rejoin">Rejoin room</button><button id="st-autovote">Auto-vote: off</button><button id="st-hidefull">Hide full rooms: off</button><button id="st-hidegmm">Hide GMM rooms: off</button><button id="st-modtop">Modded on top: off</button><button id="st-chattime">Chat timestamps: off</button><button id="st-antispam">Anti-spam: off</button><button id="st-clearchat">Clear chat</button><button id="st-typing">Typing indicator: off</button><button id="st-export">Export settings</button><button id="st-import">Import settings</button><button id="st-export-dl">Download</button><button id="st-import-btn">Load file</button><input id="st-import-file" type="file" accept="application/json,.json" style="display:none"></div><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Mute list (comma-separated names, messages hidden locally)</p><input id="st-mute-list" type="text" placeholder="player1, player2" style="width:95%"><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Map history</p><pre id="st-maphistory" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No maps yet</pre><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Session</p><pre id="st-session" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">—</pre></div><div class="st-foot"><span>Experimental · v3.3</span><span id="st-global-status">HOST MODE</span></div></div>`;
     // Reuse every existing control so its event handlers and state stay intact.
     function buildPage(name, html, ids) {
