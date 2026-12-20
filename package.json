@@ -1,0 +1,13 @@
+{
+  "name": "bonk-io-script-checks",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

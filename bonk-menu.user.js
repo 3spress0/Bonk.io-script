@@ -650,6 +650,31 @@
   }
 }
 
+/* Let the starfield show through every menu section instead of leaving opaque legacy panels. */
+#st-panel > .st-content,
+#st-panel .st-layout,
+#st-panel .st-utility,
+#st-panel .st-trace,
+#st-panel [data-page] {
+  background: transparent !important;
+}
+#st-panel .st-header,
+#st-panel .st-nav,
+#st-panel .st-foot {
+  background: rgb(8 15 32 / 76%) !important;
+  backdrop-filter: blur(5px);
+}
+#st-panel .ui-card {
+  background: rgb(8 18 34 / 34%) !important;
+  border-color: rgb(89 133 180 / 48%);
+}
+#st-panel #st-debug,
+#st-panel #st-activity,
+#st-panel #st-ip-list,
+#st-panel #st-patch-report {
+  background: rgb(8 15 32 / 42%) !important;
+}
+
 /* Keep the menu header visible in a short or resized window. */
 #st-panel {
   display: flex;
@@ -1678,8 +1703,19 @@
       update();
     };
     function applySettingsObj(obj) {
-      if (!obj || typeof obj !== 'object') throw new Error('not an object');
-      S = Object.assign({}, S, obj);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('expected a settings object');
+      if (Object.keys(obj).length > 100) throw new Error('too many settings');
+      const allowed = new Set([...Object.keys(S), ...Object.keys(applyFns), 'zoom', 'heavyMode', 'afkSecs', 'dim', 'hideNames', 'muteList']);
+      const clean = {};
+      for (const [key, value] of Object.entries(obj)) {
+        if (!allowed.has(key)) continue;
+        if (typeof value === 'boolean' || typeof value === 'string' && value.length <= 2000 || typeof value === 'number' && Number.isFinite(value) || Array.isArray(value) && value.length <= 100 && value.every(x => typeof x === 'string' && x.length <= 100)) clean[key] = value;
+      }
+      if (Object.prototype.hasOwnProperty.call(clean, 'heavyMode') && !['collision', 'proximity'].includes(clean.heavyMode)) delete clean.heavyMode;
+      if (Object.prototype.hasOwnProperty.call(clean, 'zoom')) clean.zoom = Math.max(50, Math.min(200, clean.zoom));
+      if (Object.prototype.hasOwnProperty.call(clean, 'dim')) clean.dim = Math.max(0, Math.min(80, clean.dim));
+      if (Object.prototype.hasOwnProperty.call(clean, 'afkSecs')) clean.afkSecs = Math.max(15, Math.min(300, clean.afkSecs));
+      S = Object.assign({}, S, clean);
       persist();
       for (const k in applyFns) if (typeof S[k] === 'boolean') applyFns[k](S[k]);
       if (typeof S.zoom === 'number') applyZoom(S.zoom);
@@ -4212,17 +4248,20 @@ if (window.top !== window.self) {
       return null;
     },
     banPlayer: function (id) {
+      var target = Number(id);
       var ne = this._engine();
-      try { if (ne && typeof ne.banPlayer === 'function') { ne.banPlayer(Number(id)); return true; } } catch (_) {}
+      try {
+        if (!this.isHost() || !Number.isInteger(target) || target < 0 || target === mod.myId) return false;
+        if (ne && typeof ne.banPlayer === 'function') { ne.banPlayer(target); return true; }
+      } catch (_) {}
       return false;
     },
     kickPlayer: function (id) {
+      var target = Number(id);
       var ne = this._engine();
       try {
-        if (ne) {
-          if (typeof ne.kickPlayer === 'function') { ne.kickPlayer(Number(id)); return true; }
-          if (typeof ne.banPlayer === 'function') { ne.banPlayer(Number(id)); return true; }
-        }
+        if (!this.isHost() || !Number.isInteger(target) || target < 0 || target === mod.myId) return false;
+        if (ne && typeof ne.kickPlayer === 'function') { ne.kickPlayer(target); return true; }
       } catch (_) {}
       return false;
     },
