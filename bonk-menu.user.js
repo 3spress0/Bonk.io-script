@@ -1,13 +1,39 @@
 // ==UserScript==
 // @name         Bonk Host Test-Mode Teleport (experimental)
 // @namespace    local.bonk.solo.teleport
-// @version      3.3.0
+// @version      3.4.0
 // @description  Experimental Bonk menu for private rooms with consenting players.
 // AI-assisted menu modifications; the bundled bot is credited below.
 // @match        https://bonk.io/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
+//
+// v3.4 changes (hack harvest — re-scoured GreasyFork and GitHub; ideas and
+// protocol facts collected, all logic written fresh):
+//  - Gravity control with a verified engine hook: optional source-patch phase
+//    (anchors checked against a 2024 alpha2s snapshot) captures the physics
+//    world's gravity setter, so moon / zero-g / heavy / reverse gravity apply
+//    immediately at runtime instead of waiting for a round restart.
+//  - Physics playground (host): freeze-all, knockback burst, catapult and
+//    scatter commit through the proven restart-snapshot path (same mechanism
+//    as teleport), so the whole room sees the effect.
+//  - Contact-tap heavy mode: taps Space briefly on imminent contact instead of
+//    holding it (concept from Greg's touch-trigger script + Bonk Cheat Client).
+//  - Bow aimbot learns: per-distance aim bias self-corrects from observed
+//    misses and hits, persisted in localStorage (concept from ethyr's
+//    predictive self-improving Bonk.io Aimbot).
+//  - Quick chat wheel: hold Insert for a radial wheel of 8 editable quick
+//    messages (concept from zeloo's bonk.io quick chats).
+//  - Name style: rainbow name and fixed name color via style packets
+//    (protocol shape observed in Greninja9257's Rainbow Name; experimental —
+//    visible only on game builds that honor style messages).
+//  - Host lobby controls: rounds override (sends the rounds packet directly,
+//    bypassing the 1–9 lobby input clamp), team lock, teams toggle, room
+//    rename (protocol vocabulary via pybonk; behaviour follows Bonk Host).
+//  - Menu chat commands extended: /rainbow /color /gravity /freeze /burst
+//    /wheel /learn.
+//  - Patch report now includes the gravity-hook anchor results.
 //
 // v3.3 changes (feature pack — ideas adapted from Bonker Client, Bonk Cheat
 // Client and other public bonk.io userscripts; all logic written fresh):
@@ -54,6 +80,7 @@
   const mod = window.__soloTeleport = {
     bots: {heavy:false, grapple:false, gHeld:false, heavyHeld:false, grappleHeld:false, manualHeavy:false}, state: null, pending: null, samples: [], mode: '', checkpoints: {}, status: 'Waiting for game…', patched: false, myId: null, hostId: null, callbacks: {}, savedState: null, restartReady: false,
     traceOn: false, steps: 0, lastStepAt: 0, restartToken: 0,
+    stateTransforms: [],
     patchReport: {phases: [], anchors: [], syntax: 'unchecked', reverted: false}
   };
   mod.freeJoin = { enabled:false, core:null, roster:[], hook:false };
@@ -186,34 +213,50 @@
         try {
           const copy = cloneState(s), target = copy.discs[mod.myId];
           target.x = mod.pending.x; target.y = mod.pending.y; target.xv = Number.isFinite(mod.pending.vx) ? mod.pending.vx : 0; target.yv = Number.isFinite(mod.pending.vy) ? mod.pending.vy : 0;
-          mod.savedState = copy;
-          const token = ++mod.restartToken;
-          mod.log("teleport snapshot prepared",{host:mod.myId===mod.hostId});
-          if (mod.trace) mod.trace('teleport snapshot prepared; host=' + (mod.myId === mod.hostId) + ' discCount=' + copy.discs.filter(Boolean).length);
-          mod.status = 'Restarting round from modified state; verify with friends.';
-          setTimeout(() => {
-            if (!mod.savedState) return;
-            try {
-              const editor = document.getElementById('newbonklobby_editorbutton');
-              const panel = document.getElementById('mapeditorcontainer');
-              const test = document.getElementById('mapeditor_midbox_testbutton');
-              if (!editor || !panel || !test) throw new Error('Editor test button not found');
-              if (getComputedStyle(panel).display === 'none') editor.click();
-              if (mod.trace) mod.trace('immediate editor test click; panel display=' + getComputedStyle(panel).display);
-              test.click();
-              mod.status = 'Immediate test requested; check teleport and banner on both screens.'; update();
-            } catch (e) { mod.savedState = null; mod.status = 'Restart error: ' + e.message; update(); }
-            setTimeout(() => {
-              // Only the watchdog that belongs to THIS snapshot may clear it;
-              // a newer queued teleport keeps its own token and deadline.
-              if (mod.savedState && mod.restartToken === token) { mod.savedState = null; mod.status = 'Restart not confirmed; no state applied.'; update(); }
-            }, 10000);
-          }, 0);
+          hostRestartSnapshot(copy, 'teleport');
         } catch (e) { mod.status = 'Could not copy state: ' + e.message; }
       } else mod.status = 'Cancelled: host identity, disc or restart hook unavailable.';
       mod.pending = null; update();
     }
+    // Physics playground: queued state transforms commit through the same
+    // host-restart path as teleport (freeze / burst / catapult / scatter).
+    if (mod.stateTransforms.length && valid && mod.hostId !== null && mod.myId === mod.hostId && mod.restartReady) {
+      const fns = mod.stateTransforms.splice(0);
+      try {
+        const copy = cloneState(s);
+        for (const fn of fns) { try { fn(copy); } catch (e) { mod.log('state transform', e); } }
+        hostRestartSnapshot(copy, 'physics');
+      } catch (e) { mod.status = 'Could not transform state: ' + e.message; }
+      update();
+    }
   };
+  // Host restart from a modified state snapshot. Teleport and the physics
+  // playground both commit through here; the restart hook must be installed.
+  function hostRestartSnapshot(copy, label) {
+    mod.savedState = copy;
+    const token = ++mod.restartToken;
+    mod.log(label + ' snapshot prepared', { host: mod.myId === mod.hostId });
+    if (mod.trace) mod.trace(label + ' snapshot prepared; host=' + (mod.myId === mod.hostId) + ' discCount=' + copy.discs.filter(Boolean).length);
+    mod.status = 'Restarting round from modified state; verify with friends.';
+    setTimeout(() => {
+      if (!mod.savedState) return;
+      try {
+        const editor = document.getElementById('newbonklobby_editorbutton');
+        const panel = document.getElementById('mapeditorcontainer');
+        const test = document.getElementById('mapeditor_midbox_testbutton');
+        if (!editor || !panel || !test) throw new Error('Editor test button not found');
+        if (getComputedStyle(panel).display === 'none') editor.click();
+        if (mod.trace) mod.trace('immediate editor test click; panel display=' + getComputedStyle(panel).display);
+        test.click();
+        mod.status = 'Immediate test requested; check ' + label + ' and banner on both screens.'; update();
+      } catch (e) { mod.savedState = null; mod.status = 'Restart error: ' + e.message; update(); }
+      setTimeout(() => {
+        // Only the watchdog that belongs to THIS snapshot may clear it;
+        // a newer queued teleport keeps its own token and deadline.
+        if (mod.savedState && mod.restartToken === token) { mod.savedState = null; mod.status = 'Restart not confirmed; no state applied.'; update(); }
+      }, 10000);
+    }, 0);
+  }
   // Late-loaded features (session stats, arrow preview) register here instead
   // of re-wrapping mod.onStep — patch() can fire during mount(), before those
   // features exist, and would otherwise miss the first steps/round.
@@ -296,6 +339,38 @@
     } else {
       mod.freeJoin.hook = false;
       note('standalone free-join hook not found; feature disabled');
+    }
+
+    // ---- Phase 3.5: gravity hook (optional) ----
+    // Anchors verified against the 2024-04-10 alpha2s snapshot (archived in
+    // kookywarrior/all-bonkio-scripts): the Box2D world is created with a
+    // (0,20) gravity vector and re-pinned to (0,20) at round start. We make
+    // both sites read window.__stGravityY, and capture the engine's own
+    // gravity-setter call in a closure so runtime changes apply immediately
+    // even though the method names live in the obfuscation string table.
+    try {
+      const gCreate = /new [A-Za-z0-9_$]{1,8}\[[0-9]{1,4}\]\(new [A-Za-z0-9_$]{1,8}\[[0-9]{1,4}\]\(0,20\)\)/;
+      const gc = out.match(gCreate);
+      report.anchors.push('gravity create: ' + (gc ? 1 : 0) + ' match(es)');
+      if (gc) {
+        out = out.slice(0, gc.index) + gc[0].replace('(0,20)', '(0,window.__stGravityY==null?20:window.__stGravityY)') + out.slice(gc.index + gc[0].length);
+        note('gravity create site patched @' + gc.index);
+      } else note('gravity create site not found; engine default kept');
+      const gReset = /if\(.{1,260}?!=\s*20\)\{.{1,260}?new\s+[A-Za-z0-9_$]{1,8}\[[0-9]{1,4}\]\(0,20\)\);/;
+      const gr = out.match(gReset);
+      report.anchors.push('gravity reset: ' + (gr ? 1 : 0) + ' match(es)');
+      if (gr) {
+        const gCap = /([A-Za-z0-9_$]{1,8}\[[0-9]{1,4}\])\[([A-Za-z0-9_$]{1,8}\[[0-9]{1,4}\](?:\[[0-9]{1,4}\])?)\]\(new ([A-Za-z0-9_$]{1,8}\[[0-9]{1,4}\])\(0,20\)\)/.exec(gr[0]);
+        if (gCap) {
+          let seg = gr[0].replace(/\!=\s*20\)/, '!=(window.__stGravityY==null?20:window.__stGravityY))');
+          seg = seg.replace('(0,20)', '(0,window.__stGravityY==null?20:window.__stGravityY)');
+          seg += 'try{window.__stGravity={set:function(y){window.__stGravityY=y;try{' + gCap[1] + '[' + gCap[2] + '](new ' + gCap[3] + '(0,y));}catch(e){}}};}catch(e){}';
+          out = out.slice(0, gr.index) + seg + out.slice(gr.index + gr[0].length);
+          note('gravity reset patched + runtime setter captured @' + gr.index + ' (' + gCap[1] + '[' + gCap[2] + '])');
+        } else note('gravity reset found but setter capture pattern failed');
+      } else note('gravity reset site not found; next-round fallback only');
+    } catch (e) {
+      note('gravity hook skipped: ' + e.message);
     }
 
     // ---- Phase 4: syntax check (fail open) ----
@@ -688,7 +763,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-</style><div class="st-header"><span class="st-mark">✦</span><span class="st-title"><strong>Bonk menu</strong><small>Private room tools</small></span><button id="st-all-off" title="Turn every behavioral module off at once" aria-label="All modules off" style="font-size:12px">⏹</button><button id="st-toggle" title="Collapse menu" aria-label="Collapse menu">−</button></div><div class="st-content"><div class="st-nav" style="flex-wrap:wrap" role="tablist" aria-label="Menu sections"><button class="st-tab active" data-nav="teleport" role="tab">Teleport</button><button class="st-tab" data-nav="gameplay" role="tab">Gameplay</button><button class="st-tab" data-nav="chat" role="tab">Chat</button><button class="st-tab" data-nav="display" role="tab">Display</button><button class="st-tab" data-nav="diagnostics" role="tab">Diagnostics</button><button class="st-tab" data-nav="network" role="tab">Network</button><button class="st-tab" data-nav="visuals" role="tab">Visuals</button><button class="st-tab" data-nav="rooms" role="tab">Rooms</button></div><div class="st-layout" data-page="teleport"><div class="st-side"><b>Teleport</b><small>Test mode</small></div><div class="st-main"><div class="st-heading">Click Teleport <small> | Experimental host tool</small></div><p class="st-tip">Private room with consenting players. Calibrate by clicking your ball in two positions.</p><div class="st-actions"><button id="st-cal">Calibrate</button><button id="st-tp">Click to teleport</button><button id="st-pick">Pick coordinates: off</button><button id="st-grid">Coordinate grid: off</button><label>Checkpoint <select id="st-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label><button id="st-check-save">Save checkpoint</button><button id="st-check-go">Return to checkpoint</button></div><div style="margin-top:10px"><label>X <input id="st-x" type="number" step="any" style="width:70px"></label> <label>Y <input id="st-y" type="number" step="any" style="width:70px"></label> <button id="st-coord-go">Go to coordinates</button><div id="st-tp-history" style="margin-top:4px"></div></div><div style="margin-top:10px"><label>Nudge distance <input id="st-nudge-distance" type="number" value="1" min="0.1" max="25" step="0.1" style="width:70px"></label> <button id="st-nudge-left">←</button><button id="st-nudge-right">→</button><button id="st-nudge-up">↑</button><button id="st-nudge-down">↓</button></div><p class="st-caption">STATUS</p><p id="st-status"></p><p id="st-debug"></p></div></div><div class="st-utility" data-page="display" hidden><b>DISPLAY &amp; CONTROLS</b><div><button id="st-fullscreen">Fullscreen</button><button id="st-chat">Hide chat</button><button id="st-chatpos">Chat position</button><button id="st-rainbow">Accent: default</button><button id="st-reset-window">Reset window position</button></div><label>Menu key <input id="st-hotkey" readonly title="Click and press a key" value="Delete"></label> <span style="font-size:11px;color:#b6c7cc">Click field, then press a key</span></div><div class="st-utility" data-page="gameplay" hidden><b>EXPERIMENTAL MODULES</b><div><button id="st-ai">Autonomous bot: off</button><button id="st-bow">Bow aimbot: off</button><button id="st-heavy">Auto-heavy: off</button><button id="st-grapple">Auto-grapple: off</button><button id="st-quick">Quick start</button><button id="st-afk">Anti-AFK pulse: off</button><button id="st-trajectory">Trajectory: off</button><label>Launch X <input id="st-launch-x" type="number" value="0" min="-25" max="25" style="width:60px"></label><label>Y <input id="st-launch-y" type="number" value="-10" min="-25" max="25" style="width:60px"></label><button id="st-launch">Launch</button><button id="st-stop">Stop movement</button></div><div style="font-size:11px;color:#bfd0d8;margin-top:6px">Bots: private games with consent. Heavy uses Space; hold G for grapple (Z). Bow: hold Z to aim. Avoid running bots together.</div><label style="display:block;margin-top:8px">Room search <input id="st-room-search" type="text" placeholder="Room name" style="width:150px"></label><div><button id="st-freejoin">Free-join: off</button><span style="font-size:11px;color:#ffcd82"> Experimental; private rooms. Mixed-team games are skipped.</span></div><label style="display:block;margin-top:6px">Heavy mode <select id="st-heavy-mode"><option value="collision">collision predict</option><option value="proximity">proximity only</option></select></label><div style="margin-top:6px"><button id="st-bow-auto">Bow auto-release: off</button> <label style="font-size:11px;color:#bfd0d8">AFK every <input id="st-afk-secs" type="number" min="15" max="300" value="60" style="width:60px"> s</label></div><p style="margin:8px 0 4px">Room activity</p><div id="st-activity" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No events yet</div></div><div class="st-utility" data-page="chat" hidden><b>CHAT TOOLS</b><div><button id="st-highlight">Chat highlights: off</button></div><p style="color:#bfd0d8;font-size:12px">Save a message, then insert it into chat. You send it yourself.</p><input id="st-macro" type="text" maxlength="150" placeholder="Write a chat macro" style="width:min(270px,85%)"><button id="st-save-macro">Save</button><button id="st-insert-macro">Insert into chat</button><p style="font-size:12px;color:#b6c7cc">Local notes</p><textarea id="st-notes" maxlength="3000" placeholder="Private notes stored in this browser" style="width:95%;height:70px;background:#17232a;color:#fff"></textarea><button id="st-save-notes">Save notes</button><div id="st-macrobar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:6px">Quick macros: F1–F6 (click to set, then click to insert).</p></div><div class="st-utility" data-page="network" hidden><b>NETWORK EXPERIMENTS</b><p style="font-size:12px;color:#ffcd82">Private rooms only. Delayed pings can disconnect you. Addresses are sensitive.</p><label>Ping delay ms <input id="st-ping-ms" type="number" min="0" max="2000" value="0"></label><button id="st-ping-set">Apply delay</button><p id="st-ping-status">Ping delay: off</p><button id="st-ip-toggle">IP capture: off</button><button id="st-ip-clear">Clear addresses</button><pre id="st-ip-list" style="max-height:90px;overflow:auto;white-space:pre-wrap;color:#ffdd92">Not capturing</pre></div><div class="st-trace" data-page="diagnostics" hidden><div class="st-tracehead"><b>BUTTON TRACER · OFF</b><button id="st-debug-console">Console: on</button><button id="st-record">Start</button><button id="st-clear">Clear</button><button id="st-copy">Copy</button></div><textarea id="st-trace-log" readonly aria-label="Button trace" placeholder="Start tracing, then press buttons in the game."></textarea><pre id="st-patch-report" style="max-height:140px;overflow:auto;margin-top:10px">Not patched yet.</pre></div><div class="st-utility" data-page="visuals" hidden><b>VISUALS &amp; HUD</b><div><button id="st-esp-lines">ESP lines: off</button><button id="st-esp-rings">Player rings: off</button><button id="st-esp-names">Name tags: off</button><button id="st-hitbox">Hitbox ring: off</button><button id="st-vectors">Velocity vectors: off</button><button id="st-deathline">Death line: off</button><button id="st-arrowpath">Arrow preview: off</button><button id="st-hud">HUD: off</button><button id="st-fps">FPS counter: off</button><button id="st-screenshot">Screenshot</button></div><label style="display:block;margin-top:8px">Zoom <input id="st-zoom" type="range" min="50" max="200" value="100" style="vertical-align:middle"> <span id="st-zoom-val" style="font-size:11px;color:#bfd0d8">100%</span> <button id="st-zoom-reset">Reset</button></label><label style="display:block;margin-top:6px">Dimmer <input id="st-dim" type="range" min="0" max="80" value="0" style="vertical-align:middle"> <span id="st-dim-val" style="font-size:11px;color:#bfd0d8">0%</span></label><label style="display:block;margin-top:6px">Hide player <input id="st-hide-name" type="text" placeholder="username" style="width:150px"> <button id="st-hide-add">Hide</button> <button id="st-hide-clear">Show all</button></label><p style="font-size:11px;color:#bfd0d8;margin-top:6px">ESP draws in the world overlay (needs a round). Zoom is CSS-based; recalibrate teleport after zooming. Hide also masks their skin as a white circle.</p></div><div class="st-utility" data-page="rooms" hidden><b>ROOMS, CHAT &amp; STATS</b><div><button id="st-watch">Room watcher: off</button><button id="st-rejoin">Rejoin room</button><button id="st-autovote">Auto-vote: off</button><button id="st-hidefull">Hide full rooms: off</button><button id="st-hidegmm">Hide GMM rooms: off</button><button id="st-modtop">Modded on top: off</button><button id="st-chattime">Chat timestamps: off</button><button id="st-antispam">Anti-spam: off</button><button id="st-clearchat">Clear chat</button><button id="st-typing">Typing indicator: off</button><button id="st-export">Export settings</button><button id="st-import">Import settings</button><button id="st-export-dl">Download</button><button id="st-import-btn">Load file</button><input id="st-import-file" type="file" accept="application/json,.json" style="display:none"></div><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Mute list (comma-separated names, messages hidden locally)</p><input id="st-mute-list" type="text" placeholder="player1, player2" style="width:95%"><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Map history</p><pre id="st-maphistory" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No maps yet</pre><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Session</p><pre id="st-session" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">—</pre></div><div class="st-foot"><span>Experimental · v3.3</span><span id="st-global-status">HOST MODE</span></div></div>`;
+</style><div class="st-header"><span class="st-mark">✦</span><span class="st-title"><strong>Bonk menu</strong><small>Private room tools</small></span><button id="st-all-off" title="Turn every behavioral module off at once" aria-label="All modules off" style="font-size:12px">⏹</button><button id="st-toggle" title="Collapse menu" aria-label="Collapse menu">−</button></div><div class="st-content"><div class="st-nav" style="flex-wrap:wrap" role="tablist" aria-label="Menu sections"><button class="st-tab active" data-nav="teleport" role="tab">Teleport</button><button class="st-tab" data-nav="gameplay" role="tab">Gameplay</button><button class="st-tab" data-nav="chat" role="tab">Chat</button><button class="st-tab" data-nav="display" role="tab">Display</button><button class="st-tab" data-nav="diagnostics" role="tab">Diagnostics</button><button class="st-tab" data-nav="network" role="tab">Network</button><button class="st-tab" data-nav="visuals" role="tab">Visuals</button><button class="st-tab" data-nav="rooms" role="tab">Rooms</button></div><div class="st-layout" data-page="teleport"><div class="st-side"><b>Teleport</b><small>Test mode</small></div><div class="st-main"><div class="st-heading">Click Teleport <small> | Experimental host tool</small></div><p class="st-tip">Private room with consenting players. Calibrate by clicking your ball in two positions.</p><div class="st-actions"><button id="st-cal">Calibrate</button><button id="st-tp">Click to teleport</button><button id="st-pick">Pick coordinates: off</button><button id="st-grid">Coordinate grid: off</button><label>Checkpoint <select id="st-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label><button id="st-check-save">Save checkpoint</button><button id="st-check-go">Return to checkpoint</button></div><div style="margin-top:10px"><label>X <input id="st-x" type="number" step="any" style="width:70px"></label> <label>Y <input id="st-y" type="number" step="any" style="width:70px"></label> <button id="st-coord-go">Go to coordinates</button><div id="st-tp-history" style="margin-top:4px"></div></div><div style="margin-top:10px"><label>Nudge distance <input id="st-nudge-distance" type="number" value="1" min="0.1" max="25" step="0.1" style="width:70px"></label> <button id="st-nudge-left">←</button><button id="st-nudge-right">→</button><button id="st-nudge-up">↑</button><button id="st-nudge-down">↓</button></div><p class="st-caption">STATUS</p><p id="st-status"></p><p id="st-debug"></p></div></div><div class="st-utility" data-page="display" hidden><b>DISPLAY &amp; CONTROLS</b><div><button id="st-fullscreen">Fullscreen</button><button id="st-chat">Hide chat</button><button id="st-chatpos">Chat position</button><button id="st-rainbow">Accent: default</button><button id="st-reset-window">Reset window position</button></div><label>Menu key <input id="st-hotkey" readonly title="Click and press a key" value="Delete"></label> <span style="font-size:11px;color:#b6c7cc">Click field, then press a key</span></div><div class="st-utility" data-page="gameplay" hidden><b>EXPERIMENTAL MODULES</b><div><button id="st-ai">Autonomous bot: off</button><button id="st-bow">Bow aimbot: off</button><button id="st-heavy">Auto-heavy: off</button><button id="st-grapple">Auto-grapple: off</button><button id="st-quick">Quick start</button><button id="st-afk">Anti-AFK pulse: off</button><button id="st-trajectory">Trajectory: off</button><label>Launch X <input id="st-launch-x" type="number" value="0" min="-25" max="25" style="width:60px"></label><label>Y <input id="st-launch-y" type="number" value="-10" min="-25" max="25" style="width:60px"></label><button id="st-launch">Launch</button><button id="st-stop">Stop movement</button></div><div style="font-size:11px;color:#bfd0d8;margin-top:6px">Bots: private games with consent. Heavy uses Space; hold G for grapple (Z). Bow: hold Z to aim. Avoid running bots together.</div><label style="display:block;margin-top:8px">Room search <input id="st-room-search" type="text" placeholder="Room name" style="width:150px"></label><div><button id="st-freejoin">Free-join: off</button><span style="font-size:11px;color:#ffcd82"> Experimental; private rooms. Mixed-team games are skipped.</span></div><label style="display:block;margin-top:6px">Heavy mode <select id="st-heavy-mode"><option value="collision">collision predict</option><option value="proximity">proximity only</option><option value="tap">contact tap</option></select></label><div style="margin-top:6px"><button id="st-bow-auto">Bow auto-release: off</button> <label style="font-size:11px;color:#bfd0d8">AFK every <input id="st-afk-secs" type="number" min="15" max="300" value="60" style="width:60px"> s</label></div><div style="margin-top:8px"><button id="st-aimlearn">Aim learning: off</button><button id="st-aimlearn-reset">Reset learning</button><span id="st-aimlearn-stat" style="font-size:11px;color:#bfd0d8">Aim learning: idle</span></div><div style="margin-top:8px"><button id="st-phys-freeze">Freeze all</button><button id="st-phys-burst">Burst</button><button id="st-phys-catapult">Catapult</button><button id="st-phys-scatter">Scatter</button><span style="font-size:11px;color:#ffcd82"> Host restart actions</span></div><div style="margin-top:6px"><label>Gravity <select id="st-gravity"><option value="100">normal</option><option value="50">moon 50%</option><option value="0">zero-g</option><option value="150">heavy 150%</option><option value="-100">reverse</option><option value="custom">custom…</option></select></label> <input id="st-gravity-custom" type="number" min="-300" max="300" value="100" style="width:60px"> <button id="st-gravity-set">Apply gravity</button></div><p id="st-gravity-status" style="font-size:11px;color:#bfd0d8;margin:4px 0 0">Gravity: engine default</p><p style="margin:8px 0 4px">Room activity</p><div id="st-activity" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No events yet</div></div><div class="st-utility" data-page="chat" hidden><b>CHAT TOOLS</b><div><button id="st-highlight">Chat highlights: off</button></div><p style="color:#bfd0d8;font-size:12px">Save a message, then insert it into chat. You send it yourself.</p><input id="st-macro" type="text" maxlength="150" placeholder="Write a chat macro" style="width:min(270px,85%)"><button id="st-save-macro">Save</button><button id="st-insert-macro">Insert into chat</button><p style="font-size:12px;color:#b6c7cc">Local notes</p><textarea id="st-notes" maxlength="3000" placeholder="Private notes stored in this browser" style="width:95%;height:70px;background:#17232a;color:#fff"></textarea><button id="st-save-notes">Save notes</button><div id="st-macrobar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:6px">Quick macros: F1–F6 (click to set, then click to insert).</p><div style="margin-top:8px"><button id="st-wheel">Quick wheel: off</button> <span style="font-size:11px;color:#b6c7cc">Hold Insert, point at a message, release to send it.</span></div><div id="st-wheelbar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:4px">Wheel slots: click to send now, right-click to edit the text.</p></div><div class="st-utility" data-page="network" hidden><b>NETWORK EXPERIMENTS</b><p style="font-size:12px;color:#ffcd82">Private rooms only. Delayed pings can disconnect you. Addresses are sensitive.</p><label>Ping delay ms <input id="st-ping-ms" type="number" min="0" max="2000" value="0"></label><button id="st-ping-set">Apply delay</button><p id="st-ping-status">Ping delay: off</p><button id="st-ip-toggle">IP capture: off</button><button id="st-ip-clear">Clear addresses</button><pre id="st-ip-list" style="max-height:90px;overflow:auto;white-space:pre-wrap;color:#ffdd92">Not capturing</pre></div><div class="st-trace" data-page="diagnostics" hidden><div class="st-tracehead"><b>BUTTON TRACER · OFF</b><button id="st-debug-console">Console: on</button><button id="st-record">Start</button><button id="st-clear">Clear</button><button id="st-copy">Copy</button></div><textarea id="st-trace-log" readonly aria-label="Button trace" placeholder="Start tracing, then press buttons in the game."></textarea><pre id="st-patch-report" style="max-height:140px;overflow:auto;margin-top:10px">Not patched yet.</pre></div><div class="st-utility" data-page="visuals" hidden><b>VISUALS &amp; HUD</b><div><button id="st-esp-lines">ESP lines: off</button><button id="st-esp-rings">Player rings: off</button><button id="st-esp-names">Name tags: off</button><button id="st-hitbox">Hitbox ring: off</button><button id="st-vectors">Velocity vectors: off</button><button id="st-deathline">Death line: off</button><button id="st-arrowpath">Arrow preview: off</button><button id="st-hud">HUD: off</button><button id="st-fps">FPS counter: off</button><button id="st-screenshot">Screenshot</button></div><label style="display:block;margin-top:8px">Zoom <input id="st-zoom" type="range" min="50" max="200" value="100" style="vertical-align:middle"> <span id="st-zoom-val" style="font-size:11px;color:#bfd0d8">100%</span> <button id="st-zoom-reset">Reset</button></label><label style="display:block;margin-top:6px">Dimmer <input id="st-dim" type="range" min="0" max="80" value="0" style="vertical-align:middle"> <span id="st-dim-val" style="font-size:11px;color:#bfd0d8">0%</span></label><label style="display:block;margin-top:6px">Hide player <input id="st-hide-name" type="text" placeholder="username" style="width:150px"> <button id="st-hide-add">Hide</button> <button id="st-hide-clear">Show all</button></label><div style="margin-top:8px"><button id="st-namerainbow">Rainbow name: off</button> <input id="st-namecolor" type="color" value="#ff5f5f" style="width:44px;height:24px;vertical-align:middle"> <button id="st-namecolor-set">Set name color</button> <button id="st-namecolor-reset">Restore name</button></div><p style="font-size:11px;color:#bfd0d8;margin-top:6px">ESP draws in the world overlay (needs a round). Zoom is CSS-based; recalibrate teleport after zooming. Hide also masks their skin as a white circle.</p></div><div class="st-utility" data-page="rooms" hidden><b>ROOMS, CHAT &amp; STATS</b><div><button id="st-watch">Room watcher: off</button><button id="st-rejoin">Rejoin room</button><button id="st-autovote">Auto-vote: off</button><button id="st-hidefull">Hide full rooms: off</button><button id="st-hidegmm">Hide GMM rooms: off</button><button id="st-modtop">Modded on top: off</button><button id="st-chattime">Chat timestamps: off</button><button id="st-antispam">Anti-spam: off</button><button id="st-clearchat">Clear chat</button><button id="st-typing">Typing indicator: off</button><button id="st-export">Export settings</button><button id="st-import">Import settings</button><button id="st-export-dl">Download</button><button id="st-import-btn">Load file</button><input id="st-import-file" type="file" accept="application/json,.json" style="display:none"></div><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Mute list (comma-separated names, messages hidden locally)</p><input id="st-mute-list" type="text" placeholder="player1, player2" style="width:95%"><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Map history</p><pre id="st-maphistory" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No maps yet</pre><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Session</p><pre id="st-session" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">—</pre></div><div class="st-foot"><span>Experimental · v3.4</span><span id="st-global-status">HOST MODE</span></div></div>`;
     // Reuse every existing control so its event handlers and state stay intact.
     function buildPage(name, html, ids) {
       const page = box.querySelector('[data-page="' + name + '"]');
@@ -703,12 +778,12 @@
     const row = content => '<div class="ui-row">' + content + '</div>';
     const p = place;
     buildPage('teleport', '<div class="st-main">' + heading('Movement / Host tool','Teleport','Calibrate first, then click where you want to go.') + card('Click teleport', row(p('st-cal') + p('st-tp') + p('st-pick') + p('st-grid')), 'EXPERIMENTAL') + '<div class="ui-grid" style="margin-top:10px">' + card('Checkpoint', row('<label class="ui-label">Slot ' + p('st-slot') + '</label>') + row(p('st-check-save') + p('st-check-go'))) + card('Coordinates', row('<label class="ui-label">X ' + p('st-x') + '</label><label class="ui-label">Y ' + p('st-y') + '</label>') + row(p('st-coord-go')) + p('st-tp-history')) + '</div>' + card('Nudge', row('<label class="ui-label">Distance ' + p('st-nudge-distance') + '</label>' + p('st-nudge-left') + p('st-nudge-right') + p('st-nudge-up') + p('st-nudge-down'))) + card('Status', p('st-status') + '<div style="height:8px"></div>' + p('st-debug')) + '</div>', ['st-cal','st-tp','st-grid','st-slot','st-check-save','st-check-go','st-x','st-y','st-coord-go','st-tp-history','st-pick','st-nudge-distance','st-nudge-left','st-nudge-right','st-nudge-up','st-nudge-down','st-status','st-debug']);
-    buildPage('gameplay', heading('Tools / Private room','Gameplay','Choose the assists and room tools you want to use.') + card('Assists', '<div class="ui-modules">' + ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory'].map(p).join('') + '</div><p class="ui-note">Use with consent. Avoid running bots together. Heavy: Space · Grapple: hold G · Bow: hold Z.</p>','EXPERIMENTAL') + card('Movement', row('<label class="ui-label">X ' + p('st-launch-x') + '</label><label class="ui-label">Y ' + p('st-launch-y') + '</label>' + p('st-launch') + p('st-stop') + p('st-quick'))) + card('Bot tuning', row(p('st-heavy-mode') + p('st-bow-auto')) + row('<label class="ui-label">AFK every ' + p('st-afk-secs') + ' s</label>')) + card('Room', row(p('st-freejoin') + '<label class="ui-label">Search ' + p('st-room-search') + '</label>') + '<p class="ui-note ui-warning">Free-join is experimental; mixed-team games are skipped.</p><div style="height:9px"></div>' + p('st-activity')), ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory','st-launch-x','st-launch-y','st-launch','st-stop','st-quick','st-freejoin','st-room-search','st-activity','st-heavy-mode','st-bow-auto','st-afk-secs']);
-    buildPage('chat', heading('Tools / Communication','Chat','Quick messages and notes, stored on this browser.') + card('Highlights', row(p('st-highlight'))) + card('Message shortcut', '<div class="ui-stack">' + p('st-macro') + row(p('st-save-macro') + p('st-insert-macro')) + '</div><p class="ui-note">Insert your saved message into chat; you decide when to send it.</p>') + card('Quick macros', p('st-macrobar') + '<p class="ui-note">F1-F6 insert, click empty slot to set, right-click to edit.</p>') + card('Private notes', '<div class="ui-stack">' + p('st-notes') + row(p('st-save-notes')) + '</div>'), ['st-highlight','st-macro','st-save-macro','st-insert-macro','st-notes','st-save-notes','st-macrobar']);
+    buildPage('gameplay', heading('Tools / Private room','Gameplay','Choose the assists and room tools you want to use.') + card('Assists', '<div class="ui-modules">' + ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory'].map(p).join('') + '</div><p class="ui-note">Use with consent. Avoid running bots together. Heavy: Space · Grapple: hold G · Bow: hold Z.</p>','EXPERIMENTAL') + card('Movement', row('<label class="ui-label">X ' + p('st-launch-x') + '</label><label class="ui-label">Y ' + p('st-launch-y') + '</label>' + p('st-launch') + p('st-stop') + p('st-quick'))) + card('Bot tuning', row(p('st-heavy-mode') + p('st-bow-auto')) + row('<label class="ui-label">AFK every ' + p('st-afk-secs') + ' s</label>')) + card('Aim learning', row(p('st-aimlearn') + p('st-aimlearn-reset')) + p('st-aimlearn-stat') + '<p class="ui-note">Bow shots are scored after release and a per-distance aim bias corrects systematic error.</p>') + card('Physics playground', row(p('st-phys-freeze') + p('st-phys-burst') + p('st-phys-catapult') + p('st-phys-scatter')) + row('<label class="ui-label">Gravity ' + p('st-gravity') + '</label>' + p('st-gravity-custom') + p('st-gravity-set')) + p('st-gravity-status') + '<p class="ui-note ui-warning">Host-only; state actions restart the round for everyone. Gravity applies instantly when the engine hook is installed (see Diagnostics).</p>') + card('Room', row(p('st-freejoin') + '<label class="ui-label">Search ' + p('st-room-search') + '</label>') + '<p class="ui-note ui-warning">Free-join is experimental; mixed-team games are skipped.</p><div style="height:9px"></div>' + p('st-activity')), ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory','st-launch-x','st-launch-y','st-launch','st-stop','st-quick','st-freejoin','st-room-search','st-activity','st-heavy-mode','st-bow-auto','st-afk-secs','st-aimlearn','st-aimlearn-reset','st-aimlearn-stat','st-phys-freeze','st-phys-burst','st-phys-catapult','st-phys-scatter','st-gravity','st-gravity-custom','st-gravity-set','st-gravity-status']);
+    buildPage('chat', heading('Tools / Communication','Chat','Quick messages and notes, stored on this browser.') + card('Highlights', row(p('st-highlight'))) + card('Message shortcut', '<div class="ui-stack">' + p('st-macro') + row(p('st-save-macro') + p('st-insert-macro')) + '</div><p class="ui-note">Insert your saved message into chat; you decide when to send it.</p>') + card('Quick macros', p('st-macrobar') + '<p class="ui-note">F1-F6 insert, click empty slot to set, right-click to edit.</p>') + card('Quick chat wheel', row(p('st-wheel')) + p('st-wheelbar') + '<p class="ui-note">Hold Insert over the game to open the radial wheel; point and release to send. Click a slot to send now, right-click to edit.</p>') + card('Private notes', '<div class="ui-stack">' + p('st-notes') + row(p('st-save-notes')) + '</div>'), ['st-highlight','st-macro','st-save-macro','st-insert-macro','st-notes','st-save-notes','st-macrobar','st-wheel','st-wheelbar']);
     buildPage('display', heading('Settings / Interface','Display & controls','Make the game and menu comfortable to use.') + card('Game view', row(p('st-fullscreen') + p('st-chat') + p('st-chatpos'))) + card('Menu', row(p('st-rainbow') + p('st-reset-window')) + '<div style="height:12px"></div>' + row('<label class="ui-label">Menu key ' + p('st-hotkey') + '</label>') + '<p class="ui-note">Click the key field, then press a key.</p>'), ['st-fullscreen','st-chat','st-chatpos','st-rainbow','st-reset-window','st-hotkey']);
     buildPage('network', heading('Experiments / Private room','Network','Optional network tools. Addresses are sensitive.') + card('Ping delay', row('<label class="ui-label">Milliseconds ' + p('st-ping-ms') + '</label>' + p('st-ping-set')) + '<div style="height:10px"></div>' + p('st-ping-status') + '<p class="ui-note ui-warning">Delaying pings can disconnect you.</p>') + card('IP capture', row(p('st-ip-toggle') + p('st-ip-clear')) + '<p class="ui-note">Opt-in, stored in memory only. Clear when finished.</p><div style="height:9px"></div>' + p('st-ip-list')), ['st-ping-ms','st-ping-set','st-ping-status','st-ip-toggle','st-ip-clear','st-ip-list']);
     buildPage('diagnostics', heading('Tools / Troubleshooting','Diagnostics','Record button activity to help investigate problems.') + card('Button tracer', '<div class="st-tracehead ui-row"><b>BUTTON TRACER · OFF</b>' + p('st-debug-console') + p('st-record') + p('st-clear') + p('st-copy') + '</div><div style="height:10px"></div>' + p('st-trace-log') + '<p class="ui-note">Review the trace before sharing. Text inputs and network payloads are not recorded.</p>') + card('Patch report', p('st-patch-report') + '<p class="ui-note">Where the menu hooked into the game source. Share this if a bonk update breaks the menu.</p>', 'SOURCE MAP'), ['st-debug-console','st-record','st-clear','st-copy','st-trace-log','st-patch-report']);
-    buildPage('visuals', heading('Overlay / Visuals','Visuals & HUD','ESP overlays, camera and capture tools.') + card('ESP overlays', row(p('st-esp-lines') + p('st-esp-rings') + p('st-esp-names') + p('st-hitbox') + p('st-vectors') + p('st-deathline') + p('st-arrowpath'))) + card('HUD & capture', row(p('st-hud') + p('st-fps') + p('st-screenshot')) + row('<label class="ui-label">Zoom ' + p('st-zoom') + ' ' + p('st-zoom-val') + '</label>' + p('st-zoom-reset')) + row('<label class="ui-label">Dimmer ' + p('st-dim') + ' ' + p('st-dim-val') + '</label>')) + card('Player filter', row('<label class="ui-label">Hide ' + p('st-hide-name') + '</label>' + p('st-hide-add') + p('st-hide-clear'))), ['st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-hud','st-fps','st-screenshot','st-zoom','st-zoom-val','st-zoom-reset','st-dim','st-dim-val','st-hide-name','st-hide-add','st-hide-clear']);
+    buildPage('visuals', heading('Overlay / Visuals','Visuals & HUD','ESP overlays, camera and capture tools.') + card('ESP overlays', row(p('st-esp-lines') + p('st-esp-rings') + p('st-esp-names') + p('st-hitbox') + p('st-vectors') + p('st-deathline') + p('st-arrowpath'))) + card('HUD & capture', row(p('st-hud') + p('st-fps') + p('st-screenshot')) + row('<label class="ui-label">Zoom ' + p('st-zoom') + ' ' + p('st-zoom-val') + '</label>' + p('st-zoom-reset')) + row('<label class="ui-label">Dimmer ' + p('st-dim') + ' ' + p('st-dim-val') + '</label>')) + card('Player filter', row('<label class="ui-label">Hide ' + p('st-hide-name') + '</label>' + p('st-hide-add') + p('st-hide-clear'))) + card('Name & style', row(p('st-namerainbow') + p('st-namecolor') + p('st-namecolor-set') + p('st-namecolor-reset')) + '<p class="ui-note">Experimental: broadcasts name-color style packets; visible only on game builds that honor them.</p>'), ['st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-hud','st-fps','st-screenshot','st-zoom','st-zoom-val','st-zoom-reset','st-dim','st-dim-val','st-hide-name','st-hide-add','st-hide-clear','st-namerainbow','st-namecolor','st-namecolor-set','st-namecolor-reset']);
     buildPage('rooms', heading('Tools / Rooms','Rooms, chat & stats','Watchers, chat filters, and session info.') + card('Room tools', row(p('st-watch') + p('st-rejoin') + p('st-autovote')) + row(p('st-hidefull') + p('st-hidegmm') + p('st-modtop'))) + card('Chat filters', row(p('st-chattime') + p('st-antispam') + p('st-typing') + p('st-clearchat')) + '<div style="height:9px"></div>' + '<label class="ui-label">Mute list ' + p('st-mute-list') + '</label>') + card('History & session', p('st-maphistory') + '<div style="height:8px"></div>' + p('st-session')) + card('Settings', row(p('st-export') + p('st-import') + p('st-export-dl') + p('st-import-btn')) + p('st-import-file') + '<p class="ui-note">Export/Download save every toggle as JSON; Import/Load file restores it.</p>'), ['st-watch','st-rejoin','st-autovote','st-hidefull','st-hidegmm','st-modtop','st-chattime','st-antispam','st-typing','st-clearchat','st-mute-list','st-maphistory','st-session','st-export','st-import','st-export-dl','st-import-btn','st-import-file']);
     box.querySelector('#st-notes').style.cssText = 'width:100%;height:88px';
     box.querySelector('#st-macro').style.cssText = 'width:100%';
@@ -716,7 +791,7 @@
     box.querySelector('#st-ping-ms').style.width = '90px';
     box.querySelector('#st-hotkey').style.width = '100px';
     document.body.appendChild(box); label = box.querySelector('#st-status'); globalLabel = box.querySelector('#st-global-status'); update();
-    const switchIds = ["st-ai", "st-bow", "st-heavy", "st-grapple", "st-afk", "st-trajectory", "st-freejoin", "st-highlight", "st-ip-toggle", "st-grid", "st-debug-console", "st-esp-lines", "st-esp-rings", "st-esp-names", "st-hitbox", "st-vectors", "st-deathline", "st-arrowpath", "st-hud", "st-fps", "st-watch", "st-autovote", "st-hidefull", "st-hidegmm", "st-modtop", "st-chattime", "st-antispam", "st-typing", "st-bow-auto"];
+    const switchIds = ["st-ai", "st-bow", "st-heavy", "st-grapple", "st-afk", "st-trajectory", "st-freejoin", "st-highlight", "st-ip-toggle", "st-grid", "st-debug-console", "st-esp-lines", "st-esp-rings", "st-esp-names", "st-hitbox", "st-vectors", "st-deathline", "st-arrowpath", "st-hud", "st-fps", "st-watch", "st-autovote", "st-hidefull", "st-hidegmm", "st-modtop", "st-chattime", "st-antispam", "st-typing", "st-bow-auto", "st-aimlearn", "st-wheel", "st-namerainbow"];
     switchIds.forEach(id => {
       const button = box.querySelector("#" + id);
       const sync = () => { button.dataset.switch = /:\s*on\s*$/i.test(button.textContent) ? "on" : "off"; };
@@ -1097,7 +1172,20 @@
         }
         prevMe.x=me.x; prevMe.y=me.y; prevMe.xv=me.xv||0; prevMe.yv=me.yv||0;
       }
-      if (bots.heavy && !bots.manualHeavy) setBotKey('heavyHeld',nearby,' ','Space',32);
+      if (bots.heavy && !bots.manualHeavy) {
+        if (mode === 'tap') {
+          // Contact-tap: hold Space for a short pulse on the first tick that
+          // predicts contact, then release — chains heavy hits per contact.
+          const now = performance.now();
+          if (nearby && !bots.tapAt && now - (bots.tapEndsAt || 0) > 250) {
+            bots.tapAt = now;
+            setBotKey('heavyHeld', true, ' ', 'Space', 32);
+          } else if (bots.tapAt && now - bots.tapAt > 160) {
+            bots.tapAt = 0; bots.tapEndsAt = now;
+            setBotKey('heavyHeld', false, ' ', 'Space', 32);
+          }
+        } else setBotKey('heavyHeld',nearby,' ','Space',32);
+      }
       if (bots.grapple) setBotKey('grappleHeld',bots.gHeld && !nearby,'z','KeyZ',90);
     };
     box.querySelector('#st-heavy').onclick = e => { bots.heavy=!bots.heavy; if (!bots.heavy && !bots.manualHeavy) setBotKey('heavyHeld',false,' ','Space',32); e.currentTarget.textContent='Auto-heavy: '+(bots.heavy?'on':'off'); };
@@ -1163,8 +1251,64 @@
         while (d < -Math.PI) d += 2 * Math.PI;
         return d;
     }
+    // ---- self-improving bow aim (concept from ethyr's Bonk.io Aimbot) ----
+    // Each in-range shot is scored after release: the signed angular miss
+    // against the target's closest approach updates a per-distance-bucket
+    // bias that systematically corrects solver error (speed/gravity model
+    // mismatch, release latency). Persisted in localStorage.
+    mod.aimLearn = { bias: {}, shots: 0, hits: 0, enabled: false, pending: [] };
+    try {
+      const savedAim = JSON.parse(localStorage.getItem('stAimLearn') || 'null');
+      if (savedAim && savedAim.bias && typeof savedAim.bias === 'object') {
+        mod.aimLearn.bias = savedAim.bias;
+        mod.aimLearn.shots = Number(savedAim.shots) || 0;
+        mod.aimLearn.hits = Number(savedAim.hits) || 0;
+      }
+    } catch (e) {}
+    const saveAimLearn = () => {
+      try { localStorage.setItem('stAimLearn', JSON.stringify({ bias: mod.aimLearn.bias, shots: mod.aimLearn.shots, hits: mod.aimLearn.hits })); } catch (e) {}
+    };
+    const aimBucket = dist => Math.max(0, Math.min(15, Math.floor(dist / 6)));
+    function trackAimShots(state) {
+      const L = mod.aimLearn;
+      // release flush: anything still held as _shot when Z lifts becomes pending
+      if (mod.bow._shot) {
+        if (!mod.bow.held || !mod.bow.enabled) {
+          if (L.enabled) L.pending.push(mod.bow._shot);
+          mod.bow._shot = null;
+        }
+      }
+      if (!L.pending.length || !state || !Array.isArray(state.discs)) return;
+      const now = performance.now();
+      for (let i = L.pending.length - 1; i >= 0; i--) {
+        const sh = L.pending[i];
+        const t = state.discs[sh.target];
+        if (t && Number.isFinite(t.x) && Number.isFinite(t.y)) {
+          const rx = t.x - sh.sx, ry = t.y - sh.sy;
+          const along = rx * Math.cos(sh.aim) + ry * Math.sin(sh.aim);
+          if (along > 0) {
+            const delta = angleDiff(Math.atan2(ry, rx), sh.aim);
+            if (sh.minDelta === undefined || Math.abs(delta) < Math.abs(sh.minDelta)) sh.minDelta = delta;
+          }
+        }
+        if (now - sh.at > 1800) {
+          const b = L.bias[sh.bucket] || 0;
+          const hitWindow = Math.atan2(1.3, Math.max(sh.dist, 1)) * 1.3;
+          if (sh.minDelta !== undefined && Math.abs(sh.minDelta) < hitWindow) {
+            L.hits++; L.bias[sh.bucket] = Math.abs(b) < 0.004 ? 0 : b * 0.85;
+          } else {
+            const corr = Math.max(-0.25, Math.min(0.25, (sh.minDelta || 0) * 0.3));
+            const next = b * 0.75 + corr;
+            L.bias[sh.bucket] = Math.abs(next) < 0.004 ? 0 : Math.max(-0.6, Math.min(0.6, next));
+          }
+          L.shots++; saveAimLearn();
+          L.pending.splice(i, 1);
+        }
+      }
+    }
     mod.runBow = function(state,me) {
         mod.bow.lastTick = performance.now();
+        trackAimShots(state);
         const typing = document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable=true]");
         if (!mod.bow.enabled || !mod.bow.held || typing ||
             !me || !Number.isFinite(me.da) ||
@@ -1172,14 +1316,14 @@
             stopBow(); mod.bow._alignedAt = 0; return;
         }
         // ---- closest valid enemy ----
-        let target = null, bestDist = Infinity;
+        let target = null, targetIdx = -1, bestDist = Infinity;
         for (let i = 0; i < state.discs.length; i++) {
             const other = state.discs[i];
             if (i === mod.myId || !other) continue;
             if (!Number.isFinite(other.x) || !Number.isFinite(other.y)) continue;
             if (me.team > 1 && other.team === me.team) continue;
             const d = Math.hypot(other.x - me.x, other.y - me.y);
-            if (d < bestDist) { bestDist = d; target = other; }
+            if (d < bestDist) { bestDist = d; target = other; targetIdx = i; }
         }
         if (!target) { stopBow(); mod.bow._alignedAt = 0; return; }
 
@@ -1207,6 +1351,10 @@
             // but never auto-fire a doomed shot.
             aimAngle = Math.atan2(target.y - me.y, target.x - me.x);
             mod.bow._alignedAt = 0;
+        } else if (mod.aimLearn.enabled) {
+            // Learned bias corrects systematic solver error per distance bucket.
+            aimAngle += (mod.aimLearn.bias[aimBucket(bestDist)] || 0);
+            mod.bow._shot = { target: targetIdx, aim: aimAngle, at: performance.now(), sx: me.x, sy: me.y, dist: bestDist, bucket: aimBucket(bestDist) };
         }
         const diff = angleDiff(aimAngle, me.da * Math.PI / 180);
 
@@ -1770,6 +1918,238 @@
       mod.afkSecs = Number(afkSecs.value) || 60;
       afkSecs.onchange = () => { mod.afkSecs = Math.max(15, Math.min(300, Number(afkSecs.value) || 60)); afkSecs.value = mod.afkSecs; S.afkSecs = mod.afkSecs; persist(); };
     }
+    // ==================== v3.4 FEATURE PACK ====================
+    // ---- aim learning controls ----
+    stToggle('st-aimlearn', 'aimLearnOn', false, 'Aim learning', v => { mod.aimLearn.enabled = v; });
+    const aimStat = box.querySelector('#st-aimlearn-stat');
+    const renderAimStat = () => {
+      if (!aimStat) return;
+      const buckets = Object.keys(mod.aimLearn.bias).length;
+      aimStat.textContent = 'Aim learning: ' + mod.aimLearn.shots + ' shots · ' + mod.aimLearn.hits + ' hits · ' + buckets + ' distance buckets';
+    };
+    renderAimStat();
+    setInterval(renderAimStat, 2000);
+    const aimResetBtn = box.querySelector('#st-aimlearn-reset');
+    if (aimResetBtn) aimResetBtn.onclick = () => {
+      mod.aimLearn.bias = {}; mod.aimLearn.shots = 0; mod.aimLearn.hits = 0;
+      mod.aimLearn.pending.length = 0; saveAimLearn(); renderAimStat();
+      mod.status = 'Aim learning reset.'; update();
+    };
+    // ---- physics playground (host; restart-snapshot transforms) ----
+    const queueTransform = (label, fn) => {
+      if (mod.hostId === null || mod.myId !== mod.hostId) { mod.status = 'Only the host can run physics actions.'; update(); return false; }
+      if (!mod.restartReady) { mod.status = 'Restart hook unavailable — physics action needs it (see Diagnostics).'; update(); return false; }
+      if (!mod.state || performance.now() - mod.state.at > 3000) { mod.status = 'No live round state.'; update(); return false; }
+      mod.stateTransforms.push(fn);
+      mod.status = label + ' queued; waiting for next physics step…'; update();
+      return true;
+    };
+    const physFreeze = () => queueTransform('Freeze all', copy => {
+      for (const d of copy.discs) {
+        if (d && Number.isFinite(d.x)) { d.xv = 0; d.yv = 0; if (Number.isFinite(d.av)) d.av = 0; }
+      }
+      if (Array.isArray(copy.projectiles)) for (const pr of copy.projectiles) {
+        if (pr && typeof pr === 'object') { if (Number.isFinite(pr.xv)) pr.xv = 0; if (Number.isFinite(pr.yv)) pr.yv = 0; }
+      }
+    });
+    const physBurst = () => queueTransform('Knockback burst', copy => {
+      const me = mod.state;
+      for (let i = 0; i < copy.discs.length; i++) {
+        const d = copy.discs[i];
+        if (!d || !Number.isFinite(d.x) || i === mod.myId) continue;
+        const dx = d.x - me.x, dy = d.y - me.y, dist = Math.hypot(dx, dy) || 1;
+        const k = 14 / (1 + dist * 0.12);
+        d.xv = (Number.isFinite(d.xv) ? d.xv : 0) + dx / dist * k;
+        d.yv = (Number.isFinite(d.yv) ? d.yv : 0) + dy / dist * k;
+      }
+    });
+    const physCatapult = () => queueTransform('Catapult', copy => {
+      for (const d of copy.discs) {
+        if (d && Number.isFinite(d.x)) { d.xv = (Number.isFinite(d.xv) ? d.xv : 0) * 0.3; d.yv = -12; }
+      }
+    });
+    const physScatter = () => queueTransform('Scatter', copy => {
+      for (const d of copy.discs) {
+        if (d && Number.isFinite(d.x)) { d.xv = (Math.random() * 2 - 1) * 10; d.yv = (Math.random() * 2 - 1) * 10; }
+      }
+    });
+    box.querySelector('#st-phys-freeze').onclick = physFreeze;
+    box.querySelector('#st-phys-burst').onclick = physBurst;
+    box.querySelector('#st-phys-catapult').onclick = physCatapult;
+    box.querySelector('#st-phys-scatter').onclick = physScatter;
+    // ---- gravity (engine hook when patched; next-round fallback otherwise) ----
+    const gravSel = box.querySelector('#st-gravity'), gravCustom = box.querySelector('#st-gravity-custom'), gravStatus = box.querySelector('#st-gravity-status');
+    const applyGravity = pct => {
+      pct = Number(pct);
+      if (!Number.isFinite(pct)) { mod.status = 'Gravity: enter a percentage (-300 to 300).'; update(); return false; }
+      pct = Math.max(-300, Math.min(300, pct));
+      const y = pct * 20 / 100;
+      window.__stGravityY = y;
+      let live = false;
+      if (window.__stGravity && typeof window.__stGravity.set === 'function') {
+        try { window.__stGravity.set(y); live = true; } catch (e) {}
+      }
+      S.gravityPct = pct; persist();
+      const msg = 'Gravity: ' + pct + '% (' + y.toFixed(1) + ')' + (live ? ' — engine setter applied live.' : ' — no engine hook; applies at next round start if the anchor patched.');
+      if (gravStatus) gravStatus.textContent = msg;
+      mod.status = msg; update();
+      return true;
+    };
+    box.querySelector('#st-gravity-set').onclick = () => {
+      applyGravity(gravSel.value === 'custom' ? gravCustom.value : gravSel.value);
+    };
+    // ---- quick chat wheel (hold Insert) — concept from zeloo's quick chats ----
+    let wheelMsgs = [];
+    try { wheelMsgs = JSON.parse(localStorage.getItem('stQuickWheel') || 'null') || []; } catch (e) {}
+    const wheelDefaults = ['Hello!', 'GG', 'Good game', 'Nice shot!', 'Oops, sorry', 'BRB', 'Thanks!', 'Goodbye!'];
+    if (!Array.isArray(wheelMsgs)) wheelMsgs = [];
+    wheelMsgs = wheelMsgs.filter(x => typeof x === 'string').slice(0, 8);
+    while (wheelMsgs.length < 8) wheelMsgs.push(wheelDefaults[wheelMsgs.length]);
+    const saveWheel = () => { try { localStorage.setItem('stQuickWheel', JSON.stringify(wheelMsgs)); } catch (e) {} };
+    function sendChatMsg(msg) {
+      msg = String(msg || '').trim().slice(0, 150);
+      if (!msg) return false;
+      try {
+        if (window.__bonkProto && typeof window.__bonkProto.sendChat === 'function' && window.__bonkProto.sendChat(msg)) {
+          mod.status = 'Sent: ' + msg; update(); return true;
+        }
+      } catch (e) {}
+      insertChatText(msg);
+      return false;
+    }
+    const wheelBar = box.querySelector('#st-wheelbar');
+    const renderWheelBar = () => {
+      if (!wheelBar) return;
+      wheelBar.innerHTML = '';
+      for (let i = 0; i < 8; i++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = (i + 1) + ' ' + (wheelMsgs[i].length > 12 ? wheelMsgs[i].slice(0, 12) + '…' : wheelMsgs[i]);
+        b.title = 'Send: ' + wheelMsgs[i];
+        b.style.cssText = 'font-size:10px;padding:3px 7px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+        b.onclick = () => sendChatMsg(wheelMsgs[i]);
+        b.oncontextmenu = e => {
+          e.preventDefault();
+          const v = window.prompt('Quick-wheel slot ' + (i + 1) + ':', wheelMsgs[i]);
+          if (v === null) return;
+          wheelMsgs[i] = v.trim().slice(0, 150) || wheelDefaults[i];
+          saveWheel(); renderWheelBar();
+        };
+        wheelBar.appendChild(b);
+      }
+    };
+    renderWheelBar();
+    // Radial overlay: hold the wheel key, point at a slice, release to send.
+    const wheelEl = document.createElement('div');
+    wheelEl.style.cssText = 'position:fixed;z-index:2147483647;display:none;width:300px;height:300px;pointer-events:none;font:12px sans-serif';
+    document.body.appendChild(wheelEl);
+    let wheelOpen = false, wheelPick = -1, wheelCx = 0, wheelCy = 0;
+    const wheelPickAt = (x, y) => {
+      const dx = x - wheelCx, dy = y - wheelCy, dist = Math.hypot(dx, dy);
+      if (dist < 36) return -1;
+      const ang = Math.atan2(dy, dx);
+      return ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+    };
+    const renderWheel = () => {
+      wheelEl.innerHTML = '';
+      const parts = [];
+      for (let i = 0; i < 8; i++) {
+        const ang = (i - 2.5) * (Math.PI / 4); // 8 slices, first at top-ish
+        const x = 150 + Math.cos(ang) * 100, y = 150 + Math.sin(ang) * 100;
+        const on = i === wheelPick;
+        parts.push('<div style="position:absolute;left:' + (x - 62) + 'px;top:' + (y - 22) + 'px;width:124px;padding:6px 4px;text-align:center;border-radius:10px;background:' + (on ? '#2c6bd8ee' : '#12222cdd') + ';color:#fff;border:1px solid ' + (on ? '#7fb2ff' : '#2c4756') + '">' + String(wheelMsgs[i]).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])) + '</div>');
+      }
+      parts.push('<div style="position:absolute;left:112px;top:112px;width:76px;height:76px;border-radius:50%;background:#0a1214dd;border:1px solid #2c4756;color:#9fd8ea;display:flex;align-items:center;justify-content:center;text-align:center">wheel</div>');
+      wheelEl.innerHTML = parts.join('');
+    };
+    const openWheel = (x, y) => {
+      wheelOpen = true; wheelPick = -1; wheelCx = x; wheelCy = y;
+      wheelEl.style.left = (x - 150) + 'px'; wheelEl.style.top = (y - 150) + 'px';
+      renderWheel(); wheelEl.style.display = 'block';
+    };
+    const closeWheel = send => {
+      if (!wheelOpen) return;
+      wheelOpen = false; wheelEl.style.display = 'none';
+      if (send && wheelPick >= 0) sendChatMsg(wheelMsgs[wheelPick]);
+      wheelPick = -1;
+    };
+    window.addEventListener('pointermove', e => {
+      if (!wheelOpen) return;
+      const pick = wheelPickAt(e.clientX, e.clientY);
+      if (pick !== wheelPick) { wheelPick = pick; renderWheel(); }
+    }, true);
+    window.addEventListener('keydown', e => {
+      if (e.isTrusted && e.code === 'Insert' && !e.repeat && !(e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable=true]'))) {
+        e.preventDefault();
+        if (!S.wheelOn || wheelOpen) return;
+        openWheel(typeof e.clientX === 'number' && (e.clientX || e.clientY) ? e.clientX : window.innerWidth / 2, typeof e.clientY === 'number' && (e.clientX || e.clientY) ? e.clientY : window.innerHeight / 2);
+      } else if (wheelOpen && e.code === 'Escape') { e.preventDefault(); closeWheel(false); }
+    }, true);
+    window.addEventListener('keyup', e => {
+      if (e.isTrusted && e.code === 'Insert' && wheelOpen) { e.preventDefault(); closeWheel(true); }
+    }, true);
+    stToggle('st-wheel', 'wheelOn', false, 'Quick wheel');
+    // ---- name style packets (experimental) — protocol observed in Rainbow Name ----
+    let nameHue = 0, nameRainbowAt = 0, origStyle = null;
+    const hsl2rgb = (h, s, l) => {
+      const f = (p, q, t) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+      return [Math.round(f(p, q, h + 1 / 3) * 255), Math.round(f(p, q, h) * 255), Math.round(f(p, q, h - 1 / 3) * 255)];
+    };
+    const currentName = () => {
+      try {
+        if (typeof window.username === 'string' && window.username) return window.username;
+        if (window.__stBridgeEx && typeof window.__stBridgeEx.getName === 'function') return window.__stBridgeEx.getName() || '';
+      } catch (e) {}
+      return '';
+    };
+    const applyNameStyle = (rgb, broadcast) => {
+      const nm = currentName();
+      try {
+        if (typeof window.allstyles === 'object' && window.allstyles && nm) window.allstyles[nm] = rgb;
+        window.mystyle = rgb.slice ? rgb.slice() : rgb;
+      } catch (e) {}
+      if (!broadcast) return;
+      const payload = { type: 'style', from: nm, style: rgb };
+      try {
+        if (window.__bonkProto && typeof window.__bonkProto.send === 'function' && window.__bonkProto.send(4, payload)) return;
+      } catch (e) {}
+      try {
+        if (mod.currentSocket && mod.currentSocket.readyState === 1) mod.currentSocket.send('42' + JSON.stringify([4, payload]));
+      } catch (e) {}
+    };
+    const rememberStyle = () => {
+      if (origStyle !== null) return;
+      try {
+        origStyle = (Array.isArray(window.mystyle) && window.mystyle.length) ? window.mystyle.slice() : [0, 0, 0];
+      } catch (e) { origStyle = [0, 0, 0]; }
+    };
+    setInterval(() => {
+      if (!S.nameRainbow) return;
+      const now = performance.now();
+      if (now - nameRainbowAt < 330) return;
+      nameRainbowAt = now;
+      rememberStyle();
+      nameHue = (nameHue + 14) % 360;
+      applyNameStyle(hsl2rgb(nameHue / 360, 1, 0.5), true);
+    }, 120);
+    stToggle('st-namerainbow', 'nameRainbow', false, 'Rainbow name', v => {
+      if (v) { rememberStyle(); mod.status = 'Rainbow name on (experimental style packets).'; }
+      else if (origStyle) { applyNameStyle(origStyle.slice(), true); mod.status = 'Name color restored.'; }
+      update();
+    });
+    box.querySelector('#st-namecolor-set').onclick = () => {
+      rememberStyle();
+      const hex = box.querySelector('#st-namecolor').value || '#ff5f5f';
+      const rgb = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      applyNameStyle(rgb, true);
+      mod.status = 'Name color set to ' + hex + ' (experimental).'; update();
+    };
+    box.querySelector('#st-namecolor-reset').onclick = () => {
+      if (S.nameRainbow && box.querySelector('#st-namerainbow')) box.querySelector('#st-namerainbow').click();
+      if (origStyle) applyNameStyle(origStyle.slice(), true);
+      mod.status = 'Name style restored.'; update();
+    };
     function flash(x, y) {
       const dot = document.createElement('div');
       Object.assign(dot.style,{position:'fixed',left:(x-14)+'px',top:(y-14)+'px',width:'24px',height:'24px',border:'3px solid #ffdb33',borderRadius:'50%',background:'#ffdd3340',pointerEvents:'none',zIndex:'2147483647'});
@@ -1826,7 +2206,7 @@
     }, true);
     // ---- one-key panic: turn every behavioral module off at once ----
     function panicAll() {
-      const offs = ['st-ai','st-bow','st-bow-auto','st-heavy','st-grapple','st-afk','st-trajectory','st-freejoin','st-ip-toggle','st-watch','st-autovote','st-typing','st-antispam','st-highlight','st-hud','st-fps','st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath'];
+      const offs = ['st-ai','st-bow','st-bow-auto','st-heavy','st-grapple','st-afk','st-trajectory','st-freejoin','st-ip-toggle','st-watch','st-autovote','st-typing','st-antispam','st-highlight','st-hud','st-fps','st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-aimlearn','st-wheel','st-namerainbow'];
       let n = 0;
       for (const id of offs) {
         const el = box.querySelector('#' + id);
@@ -1857,8 +2237,28 @@
         applyZoom(z); say('zoom ' + z + '%');
       } else if (c === 'off') {
         say(panicAll());
+      } else if (c === 'rainbow') {
+        const btn = box.querySelector('#st-namerainbow');
+        if (btn) { btn.click(); say('rainbow name ' + (S.nameRainbow ? 'on' : 'off')); } else say('rainbow toggle missing');
+      } else if (c === 'color') {
+        const r = Number(parts[1]), g = Number(parts[2]), b = Number(parts[3]);
+        if (![r, g, b].every(v => Number.isFinite(v) && v >= 0 && v <= 255)) { say('usage: /color <r> <g> <b> (0-255)'); return; }
+        rememberStyle();
+        applyNameStyle([Math.round(r), Math.round(g), Math.round(b)], true);
+        say('name color set (experimental)');
+      } else if (c === 'gravity') {
+        if (applyGravity(parts[1])) say('gravity ' + parts[1] + '%');
+      } else if (c === 'freeze') {
+        if (physFreeze()) say('freeze queued');
+      } else if (c === 'burst') {
+        if (physBurst()) say('burst queued');
+      } else if (c === 'wheel') {
+        const btn = box.querySelector('#st-wheel');
+        if (btn) { btn.click(); say('quick wheel ' + (S.wheelOn ? 'on' : 'off')); } else say('wheel toggle missing');
+      } else if (c === 'learn') {
+        say('aim learning: ' + mod.aimLearn.shots + ' shots, ' + mod.aimLearn.hits + ' hits, bias buckets: ' + Object.keys(mod.aimLearn.bias).length);
       } else {
-        say('menu: /tp <x> <y> · /zoom 50-200 · /off');
+        say('menu: /tp <x> <y> · /zoom 50-200 · /off · /rainbow · /color r g b · /gravity pct · /freeze · /burst · /wheel · /learn');
       }
     } };
     (window.__stBridgeEx = window.__stBridgeEx || {}).box = box;
@@ -3950,6 +4350,24 @@ if (window.top !== window.self) {
  *                            retract-on-collision (GreasyFork 582563)
  *  - Code Injector         : the appendChild/alpha2s.js interception concept
  *                            (GreasyFork 433861)
+ *  - Bonk Toolkit (Meleko) : state-snapshot transform / physics-playground
+ *                            concept (GreasyFork 587995, MIT)
+ *  - bonk.io quick chats   : hold-key quick-chat wheel concept (zeloo,
+ *                            GreasyFork 595135, MIT)
+ *  - Bonk.io Rainbow Name  : style-packet protocol shape
+ *                            42[4,{"type":"style",from,style:[r,g,b]}]
+ *                            (Greninja9257, GreasyFork 585320 — protocol
+ *                            observation only, no code copied)
+ *  - Bonk.io Aimbot (ethyr): self-improving per-shot aim calibration concept
+ *                            (GreasyFork 594206 — concept only)
+ *  - Greg's contact-tap    : tap Space when balls touch (GreasyFork 610081 —
+ *                            concept only)
+ *  - Remove Round Limit    : rounds-clamp bypass concept (GreasyFork 573807);
+ *                            implemented as a rounds PACKET instead of a
+ *                            fragile source regex (vocabulary via pybonk)
+ *  - kookywarrior/all-bonkio-scripts (GitHub): the 2024-04-10 alpha2s
+ *                            snapshot was used to VERIFY the gravity
+ *                            create/reset anchors used by patch() phase 3.5
  *
  * Vetting: all source-patch anchors/regexes were tested against the local
  * alpha2s.js copy before use (see HARVEST.md).
@@ -4579,6 +4997,16 @@ if (window.top !== window.self) {
         + '<button id="st-ban-go" type="button">Ban</button>'
         + '<button id="st-kick-go" type="button">Kick</button>'
         + '</div>'
+        + '<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;align-items:center">'
+        + '<label style="font-size:11px;color:#9fd8ea">Rounds <input id="st-lobby-rounds" type="number" min="1" max="999" value="10" style="width:58px;background:#17232a;color:#fff;border:1px solid #2c4756;border-radius:4px;padding:3px 5px"></label>'
+        + '<button id="st-lobby-rounds-set" type="button">Set rounds</button>'
+        + '<button id="st-lobby-teamlock" type="button">Team lock: off</button>'
+        + '<button id="st-lobby-teams" type="button">Teams: off</button>'
+        + '</div>'
+        + '<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;align-items:center">'
+        + '<input id="st-lobby-name" type="text" placeholder="new room name" maxlength="30" style="width:150px;background:#17232a;color:#fff;border:1px solid #2c4756;border-radius:4px;padding:3px 5px">'
+        + '<button id="st-lobby-rename" type="button">Rename room</button>'
+        + '</div>'
         + '<p id="st-auto-status" style="margin:5px 0 0;font:11px monospace;color:#bfd0d8">automation idle</p>';
       page.appendChild(wrap);
       var st = wrap.querySelector('#st-auto-status');
@@ -4601,6 +5029,36 @@ if (window.top !== window.self) {
       }
       wrap.querySelector('#st-ban-go').onclick = function () { doAction('ban'); };
       wrap.querySelector('#st-kick-go').onclick = function () { doAction('kick'); };
+      // ---- host lobby controls (protocol packets; rounds bypass the 1-9 UI clamp) ----
+      var lobbyState = { teamLock: false, teams: false };
+      wrap.querySelector('#st-lobby-rounds-set').onclick = function () {
+        if (!proto.isHost()) { upStatus(st, 'only the host can change rounds'); return; }
+        var v = Number(wrap.querySelector('#st-lobby-rounds').value);
+        if (!Number.isInteger(v) || v < 1 || v > 999) { upStatus(st, 'rounds must be a whole number 1-999'); return; }
+        upStatus(st, proto.setRounds(v) ? 'rounds set to ' + v + ' (bypasses the lobby 1-9 clamp)' : 'rounds send failed');
+      };
+      wrap.querySelector('#st-lobby-teamlock').onclick = function (e) {
+        if (!proto.isHost()) { upStatus(st, 'only the host can toggle team lock'); return; }
+        lobbyState.teamLock = !lobbyState.teamLock;
+        if (proto.setTeamLock(lobbyState.teamLock)) {
+          e.currentTarget.textContent = 'Team lock: ' + (lobbyState.teamLock ? 'on' : 'off');
+          upStatus(st, 'team lock ' + (lobbyState.teamLock ? 'on' : 'off'));
+        } else upStatus(st, 'team lock send failed');
+      };
+      wrap.querySelector('#st-lobby-teams').onclick = function (e) {
+        if (!proto.isHost()) { upStatus(st, 'only the host can toggle teams'); return; }
+        lobbyState.teams = !lobbyState.teams;
+        if (proto.setTeams(lobbyState.teams)) {
+          e.currentTarget.textContent = 'Teams: ' + (lobbyState.teams ? 'on' : 'off');
+          upStatus(st, 'teams ' + (lobbyState.teams ? 'on' : 'off'));
+        } else upStatus(st, 'teams send failed');
+      };
+      wrap.querySelector('#st-lobby-rename').onclick = function () {
+        if (!proto.isHost()) { upStatus(st, 'only the host can rename the room'); return; }
+        var n = (wrap.querySelector('#st-lobby-name').value || '').trim().slice(0, 30);
+        if (!n) { upStatus(st, 'enter a new room name'); return; }
+        upStatus(st, proto.rename(n) ? 'room renamed to "' + n + '"' : 'rename send failed');
+      };
       return true;
     } catch (_) { return false; }
   }

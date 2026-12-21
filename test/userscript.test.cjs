@@ -71,6 +71,22 @@ test('iframe runtime mounts the menu and guards host moderation calls', async ()
     assert.equal(proto.banPlayer(NaN), false, 'invalid player ID must be rejected');
     assert.equal(proto.kickPlayer(4), false, 'kick must not silently fall back to ban');
     assert.deepEqual(calls, [['ban', 4]]);
+    // v3.4 feature pack: controls mount and chat commands respond safely.
+    for (const id of ['st-phys-freeze', 'st-phys-burst', 'st-phys-catapult', 'st-phys-scatter',
+      'st-gravity', 'st-gravity-set', 'st-aimlearn', 'st-wheel', 'st-wheelbar',
+      'st-namerainbow', 'st-namecolor', 'st-namecolor-set', 'st-namecolor-reset']) {
+      assert.ok(frame.document.querySelector('#st-panel #' + id), id + ' should mount');
+    }
+    const cmd = frame.__stMenuCmd;
+    assert.ok(cmd && typeof cmd.run === 'function', 'menu chat command handler should exist');
+    cmd.run('/learn');
+    cmd.run('/color 255 0 0');
+    assert.equal(frame.__stGravityY, undefined, 'gravity hook stays untouched until applied');
+    frame.document.querySelector('#st-panel #st-gravity-set').click();
+    assert.equal(frame.__stGravityY, 20, 'applying normal gravity stores the engine default');
+    cmd.run('/gravity -100');
+    assert.equal(frame.__stGravityY, -20, 'reverse gravity stores a negative engine value');
+    cmd.run('/nonexistent');
     assert.deepEqual(runtimeErrors, []);
   } finally {
     dom.window.close();

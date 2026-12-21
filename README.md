@@ -2,6 +2,8 @@
 
 Experimental userscript that adds diagnostics, display controls, gameplay experiments, and room utilities to Bonk.io. It is not an official Bonk.io client and depends on undocumented/minified game internals; updates to the game can disable features or prevent the menu from loading.
 
+Current menu areas: teleport/checkpoints, gameplay assists (heavy/grapple/bow bots with optional self-improving aim learning, anti-AFK, trajectory overlay), a physics playground (freeze, knockback burst, catapult, scatter, and a live gravity engine hook with moon/zero-g/heavy/reverse presets), chat tools (quick chat wheel, macros, notes), display/visuals (ESP overlays, HUD, zoom, name-style effects), network experiments, diagnostics, and room tools (watchers, filters, host lobby controls with a rounds override, room automation).
+
 ## Install and update
 
 1. Install a userscript manager such as Tampermonkey or Violentmonkey.
@@ -13,9 +15,10 @@ Use experimental gameplay and room actions only in private rooms where all parti
 
 ## Known limitations
 
-- Game source injection depends on internal source anchors. Check the Diagnostics tab after a game update; a missing anchor can disable a feature.
-- Some features require host status, a live round, a compatible browser, or a particular game mode.
-- This repository bundles code attributed in its source to the Bonk.io AI Control (Trajectory Bot). Review the bundled section and its notices before redistributing.
+- Game source injection depends on internal source anchors. Check the Diagnostics tab after a game update; a missing anchor can disable a feature. The gravity hook is an optional patch phase: when its anchor is missing, gravity changes only apply at the next round start (if at all) — the patch report shows what matched.
+- Some features require host status, a live round, a compatible browser, or a particular game mode. Physics-playground actions and teleport restart the round for everyone in the room.
+- Name-style effects (rainbow name, name color) send experimental style packets and are only visible on game builds that honor them.
+- This repository bundles code attributed in its source to the Bonk.io AI Control (Trajectory Bot). Additional techniques and protocol facts were researched from public Bonk.io community scripts (Bonk Toolkit, bonk.io quick chats, Bonk Cheat Client, Bonk.io Aimbot, Rainbow Name, bonkRL, BonkLIB, Code Injector, pybonk and others) — each harvest site in `bonk-menu.user.js` lists its source; logic in this repository is written fresh and no third-party script is copied verbatim into the new sections. Review the bundled section and its notices before redistributing.
 - The script modifies page-level browser APIs to observe game traffic and patch the game's loader. Conflicts with other userscripts are possible.
 
 ## Troubleshooting
