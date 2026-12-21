@@ -57,6 +57,15 @@ test('iframe runtime mounts the menu and guards host moderation calls', async ()
     assert.ok(frame.getComputedStyle(frame.document.querySelector('#st-panel .ui-card')).backgroundColor.includes('0.34'));
     const proto = frame.__bonkProto;
     assert.ok(proto, 'protocol helper should initialize');
+    const botMath = frame.__stBridgeEx.projectileClosestApproach;
+    assert.equal(typeof botMath, 'function', 'bot projectile predictor should initialize');
+    const directHit = botMath(100, 0, -1000, 0);
+    assert.ok(Math.abs(directHit.time - 0.1) < 1e-9, 'projectile time-to-impact should use velocity-squared units');
+    assert.equal(directHit.distance, 0, 'direct approach should predict a zero miss distance');
+    const nearMiss = botMath(100, 40, -1000, 0);
+    assert.equal(nearMiss.distance, 40, 'projectile predictor should calculate perpendicular miss distance');
+    assert.equal(botMath(100, 0, 1000, 0), null, 'projectiles moving away should not be reported as threats');
+    assert.equal(botMath(100, 0, 0, 0), null, 'stationary objects should not have an impact prediction');
     const calls = [];
     frame.__bonkPower = { net: { banPlayer: id => calls.push(['ban', id]) } };
     frame.__stBridge.mod.myId = 1;
@@ -84,6 +93,15 @@ test('iframe runtime mounts the menu and guards host moderation calls', async ()
     assert.equal(frame.__stGravityY, undefined, 'gravity hook stays untouched until applied');
     frame.document.querySelector('#st-panel #st-gravity-set').click();
     assert.equal(frame.__stGravityY, 20, 'applying normal gravity stores the engine default');
+    // Settings import must preserve all supported heavy modes, including contact tap.
+    frame.prompt = () => JSON.stringify({ heavyMode: 'tap' });
+    frame.document.querySelector('#st-panel #st-import').click();
+    assert.equal(frame.document.querySelector('#st-panel #st-heavy-mode').value, 'tap',
+      'settings import should preserve the supported tap heavy mode');
+    frame.prompt = () => JSON.stringify({ heavyMode: 'unsupported' });
+    frame.document.querySelector('#st-panel #st-import').click();
+    assert.equal(frame.document.querySelector('#st-panel #st-heavy-mode').value, 'tap',
+      'unsupported heavy modes should not replace the current mode');
     cmd.run('/gravity -100');
     assert.equal(frame.__stGravityY, -20, 'reverse gravity stores a negative engine value');
     cmd.run('/nonexistent');
@@ -120,6 +138,20 @@ test('iframe runtime mounts the menu and guards host moderation calls', async ()
     frame.document.querySelector('#st-panel #st-acc-unlock').click();
     assert.ok(frame.document.querySelector('#st-panel #st-acc-status').textContent.includes('passphrase'),
       'empty passphrase should be refused with guidance');
+    const vaultFile = frame.document.querySelector('#st-panel #st-acc-import-file');
+    const importVault = async content => {
+      Object.defineProperty(vaultFile, 'files', { configurable: true, value: [new frame.File([content], 'vault.json')] });
+      vaultFile.dispatchEvent(new frame.Event('change', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 20));
+    };
+    await importVault(JSON.stringify({ v: 1, salt: 'bad', iv: 'bad', data: 'bad' }));
+    assert.ok(frame.document.querySelector('#st-panel #st-acc-status').textContent.includes('Import failed'),
+      'malformed vault files should be rejected');
+    assert.equal(frame.localStorage.getItem('stAcctVault'), null,
+      'malformed vault files must not overwrite the stored vault');
+    await importVault('x'.repeat(1024 * 1024 + 1));
+    assert.ok(frame.document.querySelector('#st-panel #st-acc-status').textContent.includes('too large'),
+      'oversized vault files should be rejected before reading');
     // custom game modes respond to buttons and chat commands
     for (const id of ['st-mode-classic', 'st-mode-zerog', 'st-mode-moon', 'st-mode-heavy',
       'st-mode-chaos', 'st-mode-boost', 'st-mode-status', 'st-xp-farm', 'st-xp-interval', 'st-xp-count']) {
