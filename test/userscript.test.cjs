@@ -71,6 +71,70 @@ test('iframe runtime mounts the menu and guards host moderation calls', async ()
     assert.equal(proto.banPlayer(NaN), false, 'invalid player ID must be rejected');
     assert.equal(proto.kickPlayer(4), false, 'kick must not silently fall back to ban');
     assert.deepEqual(calls, [['ban', 4]]);
+    // v3.4 feature pack: controls mount and chat commands respond safely.
+    for (const id of ['st-phys-freeze', 'st-phys-burst', 'st-phys-catapult', 'st-phys-scatter',
+      'st-gravity', 'st-gravity-set', 'st-aimlearn', 'st-wheel', 'st-wheelbar',
+      'st-namerainbow', 'st-namecolor', 'st-namecolor-set', 'st-namecolor-reset']) {
+      assert.ok(frame.document.querySelector('#st-panel #' + id), id + ' should mount');
+    }
+    const cmd = frame.__stMenuCmd;
+    assert.ok(cmd && typeof cmd.run === 'function', 'menu chat command handler should exist');
+    cmd.run('/learn');
+    cmd.run('/color 255 0 0');
+    assert.equal(frame.__stGravityY, undefined, 'gravity hook stays untouched until applied');
+    frame.document.querySelector('#st-panel #st-gravity-set').click();
+    assert.equal(frame.__stGravityY, 20, 'applying normal gravity stores the engine default');
+    cmd.run('/gravity -100');
+    assert.equal(frame.__stGravityY, -20, 'reverse gravity stores a negative engine value');
+    cmd.run('/nonexistent');
+    // v3.5 feature pack: AI assistant, translator, typing display, auto rejoin,
+    // account switcher and music player mount and respond safely.
+    for (const id of ['st-chatgpt', 'st-chatgpt-key', 'st-chatgpt-model', 'st-chatgpt-endpoint',
+      'st-chatgpt-trigger', 'st-translate', 'st-translate-lang', 'st-translate-status',
+      'st-typing-display', 'st-autorejoin', 'st-acc-capture', 'st-acc-pass', 'st-acc-unlock',
+      'st-acc-export', 'st-acc-import', 'st-acc-list', 'st-music-url', 'st-music-play',
+      'st-music-stop', 'st-music-vol']) {
+      assert.ok(frame.document.querySelector('#st-panel #' + id), id + ' should mount');
+    }
+    // the command intercept must swallow ALL menu commands locally (v3.5 fix)
+    assert.ok(/tp\|zoom\|off\|rainbow\|color\|gravity\|freeze\|burst\|wheel\|learn\|ai\|key\|aimodel/.test(source),
+      'chat command intercept should match every menu command');
+    // AI pre-chat hook: inert while off, consumes trigger messages while on
+    assert.equal(typeof frame.__stPreChat, 'function', 'AI pre-chat hook should install');
+    assert.equal(frame.__stPreChat('hello gpt there'), false, 'trigger ignored while AI is off');
+    frame.document.querySelector('#st-panel #st-chatgpt').click();
+    assert.equal(frame.__stPreChat('hello gpt there'), true, 'trigger consumed while AI is on');
+    assert.equal(frame.__stPreChat('plain chat'), false, 'ordinary chat passes through');
+    frame.document.querySelector('#st-panel #st-chatgpt').click();
+    cmd.run('/ai');
+    cmd.run('/key test-key');
+    cmd.run('/aimodel gpt-4o-mini');
+    // translator toggle updates its status line
+    frame.document.querySelector('#st-panel #st-translate').click();
+    assert.ok(frame.document.querySelector('#st-panel #st-translate-status').textContent.includes('on'),
+      'translator status should reflect the toggle');
+    frame.document.querySelector('#st-panel #st-translate').click();
+    // account vault starts locked and refuses an empty passphrase
+    assert.ok(frame.document.querySelector('#st-panel #st-acc-list').textContent.includes('locked'),
+      'account vault should start locked');
+    frame.document.querySelector('#st-panel #st-acc-unlock').click();
+    assert.ok(frame.document.querySelector('#st-panel #st-acc-status').textContent.includes('passphrase'),
+      'empty passphrase should be refused with guidance');
+    // custom game modes respond to buttons and chat commands
+    for (const id of ['st-mode-classic', 'st-mode-zerog', 'st-mode-moon', 'st-mode-heavy',
+      'st-mode-chaos', 'st-mode-boost', 'st-mode-status', 'st-xp-farm', 'st-xp-interval', 'st-xp-count']) {
+      assert.ok(frame.document.querySelector('#st-panel #' + id), id + ' should mount');
+    }
+    frame.document.querySelector('#st-panel #st-mode-moon').click();
+    assert.ok(frame.document.querySelector('#st-panel #st-mode-status').textContent.includes('moon hop'),
+      'mode buttons should update the mode status');
+    cmd.run('/mode chaos');
+    assert.ok(frame.document.querySelector('#st-panel #st-mode-status').textContent.includes('chaos'),
+      '/mode chaos should engage chaos mode');
+    cmd.run('/mode bogus');
+    cmd.run('/xp on');
+    cmd.run('/xp off');
+    cmd.run('/mode classic');
     assert.deepEqual(runtimeErrors, []);
   } finally {
     dom.window.close();
