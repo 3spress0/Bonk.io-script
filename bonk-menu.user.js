@@ -1884,7 +1884,7 @@
         if (!allowed.has(key)) continue;
         if (typeof value === 'boolean' || typeof value === 'string' && value.length <= 2000 || typeof value === 'number' && Number.isFinite(value) || Array.isArray(value) && value.length <= 100 && value.every(x => typeof x === 'string' && x.length <= 100)) clean[key] = value;
       }
-      if (Object.prototype.hasOwnProperty.call(clean, 'heavyMode') && !['collision', 'proximity'].includes(clean.heavyMode)) delete clean.heavyMode;
+      if (Object.prototype.hasOwnProperty.call(clean, 'heavyMode') && !['collision', 'proximity', 'tap'].includes(clean.heavyMode)) delete clean.heavyMode;
       if (Object.prototype.hasOwnProperty.call(clean, 'zoom')) clean.zoom = Math.max(50, Math.min(200, clean.zoom));
       if (Object.prototype.hasOwnProperty.call(clean, 'dim')) clean.dim = Math.max(0, Math.min(80, clean.dim));
       if (Object.prototype.hasOwnProperty.call(clean, 'afkSecs')) clean.afkSecs = Math.max(15, Math.min(300, clean.afkSecs));
@@ -2407,6 +2407,32 @@
     const acc = {
       data: null, key: null, activeUser: '',
       supported: !!(window.crypto && crypto.subtle && crypto.subtle.importKey),
+      maxVaultChars: 1024 * 1024,
+      decodeVault(raw) {
+        if (typeof raw !== 'string' || raw.length > acc.maxVaultChars) throw new Error('vault file is too large');
+        const v = JSON.parse(raw);
+        if (!v || v.v !== 1 || typeof v.salt !== 'string' || typeof v.iv !== 'string' || typeof v.data !== 'string') throw new Error('not a vault file');
+        const decode = (value, expected, max) => {
+          if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new Error('invalid vault encoding');
+          const bytes = Uint8Array.from(atob(value), c => c.charCodeAt(0));
+          if (expected !== null && bytes.length !== expected || bytes.length > max) throw new Error('invalid vault field size');
+          return bytes;
+        };
+        const salt = decode(v.salt, 16, 16), iv = decode(v.iv, 12, 12), data = decode(v.data, null, 512 * 1024);
+        if (data.length < 16) throw new Error('invalid vault ciphertext');
+        return { salt, iv, data };
+      },
+      validateData(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid account data');
+        const keys = Object.keys(value);
+        if (keys.length > 100) throw new Error('too many accounts in vault');
+        const clean = Object.create(null);
+        for (const username of keys) {
+          if (!username || username.length > 128 || typeof value[username] !== 'string' || !value[username] || value[username].length > 1024) throw new Error('invalid account entry');
+          clean[username] = value[username];
+        }
+        return clean;
+      },
       async derive(pass, salt) {
         const enc = new TextEncoder();
         const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
@@ -2428,20 +2454,18 @@
         if (!acc.supported) return 'no-webcrypto';
         if (!pass) return 'empty';
         try {
-          let salt, iv, data;
           const raw = localStorage.getItem('stAcctVault');
           if (raw) {
-            const v = JSON.parse(raw);
-            const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-            salt = un(v.salt); iv = un(v.iv); data = un(v.data);
+            const { salt, iv, data } = acc.decodeVault(raw);
             const key = await acc.derive(pass, salt);
             const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
-            acc.data = JSON.parse(new TextDecoder().decode(pt));
+            const parsed = JSON.parse(new TextDecoder().decode(pt));
+            acc.data = acc.validateData(parsed);
             acc.key = key; acc.salt = salt;
             return 'ok';
           }
-          salt = crypto.getRandomValues(new Uint8Array(16));
-          acc.key = await acc.derive(pass, salt); acc.salt = salt; acc.data = {};
+          const salt = crypto.getRandomValues(new Uint8Array(16));
+          acc.key = await acc.derive(pass, salt); acc.salt = salt; acc.data = Object.create(null);
           await acc.save();
           return 'created';
         } catch (e) { return 'bad-pass'; }
@@ -2476,9 +2500,14 @@
       }
     }
     function accCapture(username, password) {
-      if (!S.accCapture || !username || !password) return;
+      if (!S.accCapture || typeof username !== 'string' || !username || username.length > 128 || typeof password !== 'string' || !password || password.length > 1024) return;
       if (!acc.data) { const st = box.querySelector('#st-acc-status'); if (st) st.textContent = 'Login seen, but the vault is locked — unlock to save accounts.'; return; }
       if (acc.data[username] === password) return;
+      if (!Object.prototype.hasOwnProperty.call(acc.data, username) && Object.keys(acc.data).length >= 100) {
+        const st = box.querySelector('#st-acc-status');
+        if (st) st.textContent = 'Account vault is full (100 accounts maximum).';
+        return;
+      }
       acc.data[username] = password;
       acc.activeUser = username;
       acc.save();
@@ -2536,19 +2565,27 @@
     accFile.onchange = () => {
       const f = accFile.files && accFile.files[0];
       if (!f) return;
+      const st = box.querySelector('#st-acc-status');
+      if (f.size > acc.maxVaultChars) {
+        if (st) st.textContent = 'Import failed: vault file is too large.';
+        accFile.value = '';
+        return;
+      }
       const rd = new FileReader();
       rd.onload = () => {
         try {
-          const v = JSON.parse(rd.result);
-          if (!v || v.v !== 1 || !v.salt || !v.iv || !v.data) throw new Error('not a vault file');
-          localStorage.setItem('stAcctVault', rd.result);
+          const raw = String(rd.result || '');
+          acc.decodeVault(raw);
+          localStorage.setItem('stAcctVault', raw);
           acc.key = null; acc.data = null; accRender();
-          const st = box.querySelector('#st-acc-status');
           if (st) st.textContent = 'Vault imported — unlock it with its own passphrase.';
         } catch (e) {
-          const st = box.querySelector('#st-acc-status');
           if (st) st.textContent = 'Import failed: ' + e.message;
         }
+        accFile.value = '';
+      };
+      rd.onerror = () => {
+        if (st) st.textContent = 'Import failed: could not read file.';
         accFile.value = '';
       };
       rd.readAsText(f);
@@ -4087,6 +4124,19 @@ if (window.top !== window.self) {
             return inside && (targetPlatform === home || profile.allowPlayerGap);
         }
 
+        // Time and miss distance at closest approach for a moving projectile.
+        // `r` is projectile-relative-to-player position; `v` is projectile velocity.
+        function projectileClosestApproach(rx, ry, vx, vy) {
+            if (![rx, ry, vx, vy].every(Number.isFinite)) return null;
+            const speed2 = vx * vx + vy * vy;
+            if (speed2 < 1) return null;
+            const time = -(rx * vx + ry * vy) / speed2;
+            if (!Number.isFinite(time) || time <= 0) return null;
+            return { time, distance: Math.hypot(rx + vx * time, ry + vy * time) };
+        }
+        // Make the pure kinematics visible in the bot diagnostics for offline checks.
+        window.__stBridgeEx.projectileClosestApproach = projectileClosestApproach;
+
         // incoming discs/arrows: dynamic mapBody ents closing fast. ramThreat
         // only watches players, so projectiles used to sail in unopposed and
         // knock the bot off the map (observed vx -1477 / x -591 launches).
@@ -4105,14 +4155,11 @@ if (window.top !== window.self) {
                 const rx = e.x - me.x, ry = e.y - me.y;
                 const d = Math.hypot(rx, ry);
                 if (d > 8 * currentPPM || d < 1) continue;
-                const approach = -(rx * e.vx + ry * e.vy);         // >0 = closing on us
-                if (approach <= 0) continue;
-                const t = d / approach;
-                if (t > 0.45) continue;                           // not arriving soon
-                const closest = Math.hypot(rx + e.vx * t, ry + e.vy * t);
-                if (closest > 2.6 * currentPPM) continue;
-                if (!worst || t < worst.t) {
-                    worst = { e, t, closest, dir: Math.sign(rx) || 1, distance: d };
+                const projection = projectileClosestApproach(rx, ry, e.vx, e.vy);
+                if (!projection || projection.time > 0.45) continue; // no near-term future collision
+                if (projection.distance > 2.6 * currentPPM) continue;
+                if (!worst || projection.time < worst.t) {
+                    worst = { e, t: projection.time, closest: projection.distance, dir: Math.sign(rx) || 1, distance: d };
                 }
             }
             return worst;
