@@ -1,5 +1,8 @@
 # Bonk.io-script
 
+> [!WARNING]
+> Made largely using AI as a side gig.
+
 Experimental userscript that adds diagnostics, display controls, gameplay experiments, and room utilities to Bonk.io. It is not an official Bonk.io client and depends on undocumented/minified game internals; updates to the game can disable features or prevent the menu from loading.
 
 Current menu areas: teleport/checkpoints, gameplay assists (heavy/grapple/bow bots with optional self-improving aim learning, anti-AFK, trajectory overlay), a physics playground (freeze, knockback burst, catapult, scatter, and a live gravity engine hook with moon/zero-g/heavy/reverse presets), custom game modes (space ball, moon hop, sumo, gravity chaos, boost), chat tools (quick chat wheel, macros, notes, an AI chat assistant, live chat translator), display/visuals (ESP overlays, HUD, zoom, name-style effects, account switcher, music player), network experiments, an XP farmer, diagnostics, and room tools (watchers, filters, typing display, auto rejoin, host lobby controls with a rounds override, room automation).
