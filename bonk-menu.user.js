@@ -1,13 +1,34 @@
 // ==UserScript==
 // @name         Bonk Host Test-Mode Teleport (experimental)
 // @namespace    local.bonk.solo.teleport
-// @version      3.4.0
+// @version     3.5.0
 // @description  Experimental Bonk menu for private rooms with consenting players.
 // AI-assisted menu modifications; the bundled bot is credited below.
 // @match        https://bonk.io/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
+//
+// v3.5 changes (harvest batch 2 — real source flows integrated from GreasyFork):
+//  - AI chat assistant (from ChatGPT Integration 470447, MIT): messages with a
+//    trigger word go to an OpenAI-compatible chat API instead of chat; the
+//    reply is posted as "AI: …". Configurable key / model / endpoint.
+//  - Typing display (from Chat Typing Indicator 586025): speech-bubble badge on
+//    the lobby avatar and a "X is typing…" line in the in-game chat log,
+//    auto-clearing after 3 s, with the double-Enter chat nudge.
+//  - Account switcher (from Account Switcher 543342): captures your own
+//    logins via the login_legacy.php XHR tap and re-logs with one click —
+//    but the vault is AES-GCM encrypted behind a master passphrase instead of
+//    plaintext, and export stays encrypted.
+//  - Auto rejoin (from Automatic Re-Join 456707, GPL-3.0): watches the
+//    connecting window for "room full" / "no entry" and re-joins with the
+//    saved password, up to 5 attempts.
+//  - Live chat translator (from Music & Live Chat Translator 569820): incoming
+//    lines get a translated line underneath via Google Translate (gtx endpoint).
+//  - Music player (from the same script): floating YouTube mini-player with
+//    volume control and drag.
+//  - Fix: menu chat commands were being broadcast to the room instead of run
+//    locally (intercept regex matched only /tp /zoom /off).
 //
 // v3.4 changes (hack harvest — re-scoured GreasyFork and GitHub; ideas and
 // protocol facts collected, all logic written fresh):
@@ -763,7 +784,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-</style><div class="st-header"><span class="st-mark">✦</span><span class="st-title"><strong>Bonk menu</strong><small>Private room tools</small></span><button id="st-all-off" title="Turn every behavioral module off at once" aria-label="All modules off" style="font-size:12px">⏹</button><button id="st-toggle" title="Collapse menu" aria-label="Collapse menu">−</button></div><div class="st-content"><div class="st-nav" style="flex-wrap:wrap" role="tablist" aria-label="Menu sections"><button class="st-tab active" data-nav="teleport" role="tab">Teleport</button><button class="st-tab" data-nav="gameplay" role="tab">Gameplay</button><button class="st-tab" data-nav="chat" role="tab">Chat</button><button class="st-tab" data-nav="display" role="tab">Display</button><button class="st-tab" data-nav="diagnostics" role="tab">Diagnostics</button><button class="st-tab" data-nav="network" role="tab">Network</button><button class="st-tab" data-nav="visuals" role="tab">Visuals</button><button class="st-tab" data-nav="rooms" role="tab">Rooms</button></div><div class="st-layout" data-page="teleport"><div class="st-side"><b>Teleport</b><small>Test mode</small></div><div class="st-main"><div class="st-heading">Click Teleport <small> | Experimental host tool</small></div><p class="st-tip">Private room with consenting players. Calibrate by clicking your ball in two positions.</p><div class="st-actions"><button id="st-cal">Calibrate</button><button id="st-tp">Click to teleport</button><button id="st-pick">Pick coordinates: off</button><button id="st-grid">Coordinate grid: off</button><label>Checkpoint <select id="st-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label><button id="st-check-save">Save checkpoint</button><button id="st-check-go">Return to checkpoint</button></div><div style="margin-top:10px"><label>X <input id="st-x" type="number" step="any" style="width:70px"></label> <label>Y <input id="st-y" type="number" step="any" style="width:70px"></label> <button id="st-coord-go">Go to coordinates</button><div id="st-tp-history" style="margin-top:4px"></div></div><div style="margin-top:10px"><label>Nudge distance <input id="st-nudge-distance" type="number" value="1" min="0.1" max="25" step="0.1" style="width:70px"></label> <button id="st-nudge-left">←</button><button id="st-nudge-right">→</button><button id="st-nudge-up">↑</button><button id="st-nudge-down">↓</button></div><p class="st-caption">STATUS</p><p id="st-status"></p><p id="st-debug"></p></div></div><div class="st-utility" data-page="display" hidden><b>DISPLAY &amp; CONTROLS</b><div><button id="st-fullscreen">Fullscreen</button><button id="st-chat">Hide chat</button><button id="st-chatpos">Chat position</button><button id="st-rainbow">Accent: default</button><button id="st-reset-window">Reset window position</button></div><label>Menu key <input id="st-hotkey" readonly title="Click and press a key" value="Delete"></label> <span style="font-size:11px;color:#b6c7cc">Click field, then press a key</span></div><div class="st-utility" data-page="gameplay" hidden><b>EXPERIMENTAL MODULES</b><div><button id="st-ai">Autonomous bot: off</button><button id="st-bow">Bow aimbot: off</button><button id="st-heavy">Auto-heavy: off</button><button id="st-grapple">Auto-grapple: off</button><button id="st-quick">Quick start</button><button id="st-afk">Anti-AFK pulse: off</button><button id="st-trajectory">Trajectory: off</button><label>Launch X <input id="st-launch-x" type="number" value="0" min="-25" max="25" style="width:60px"></label><label>Y <input id="st-launch-y" type="number" value="-10" min="-25" max="25" style="width:60px"></label><button id="st-launch">Launch</button><button id="st-stop">Stop movement</button></div><div style="font-size:11px;color:#bfd0d8;margin-top:6px">Bots: private games with consent. Heavy uses Space; hold G for grapple (Z). Bow: hold Z to aim. Avoid running bots together.</div><label style="display:block;margin-top:8px">Room search <input id="st-room-search" type="text" placeholder="Room name" style="width:150px"></label><div><button id="st-freejoin">Free-join: off</button><span style="font-size:11px;color:#ffcd82"> Experimental; private rooms. Mixed-team games are skipped.</span></div><label style="display:block;margin-top:6px">Heavy mode <select id="st-heavy-mode"><option value="collision">collision predict</option><option value="proximity">proximity only</option><option value="tap">contact tap</option></select></label><div style="margin-top:6px"><button id="st-bow-auto">Bow auto-release: off</button> <label style="font-size:11px;color:#bfd0d8">AFK every <input id="st-afk-secs" type="number" min="15" max="300" value="60" style="width:60px"> s</label></div><div style="margin-top:8px"><button id="st-aimlearn">Aim learning: off</button><button id="st-aimlearn-reset">Reset learning</button><span id="st-aimlearn-stat" style="font-size:11px;color:#bfd0d8">Aim learning: idle</span></div><div style="margin-top:8px"><button id="st-phys-freeze">Freeze all</button><button id="st-phys-burst">Burst</button><button id="st-phys-catapult">Catapult</button><button id="st-phys-scatter">Scatter</button><span style="font-size:11px;color:#ffcd82"> Host restart actions</span></div><div style="margin-top:6px"><label>Gravity <select id="st-gravity"><option value="100">normal</option><option value="50">moon 50%</option><option value="0">zero-g</option><option value="150">heavy 150%</option><option value="-100">reverse</option><option value="custom">custom…</option></select></label> <input id="st-gravity-custom" type="number" min="-300" max="300" value="100" style="width:60px"> <button id="st-gravity-set">Apply gravity</button></div><p id="st-gravity-status" style="font-size:11px;color:#bfd0d8;margin:4px 0 0">Gravity: engine default</p><p style="margin:8px 0 4px">Room activity</p><div id="st-activity" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No events yet</div></div><div class="st-utility" data-page="chat" hidden><b>CHAT TOOLS</b><div><button id="st-highlight">Chat highlights: off</button></div><p style="color:#bfd0d8;font-size:12px">Save a message, then insert it into chat. You send it yourself.</p><input id="st-macro" type="text" maxlength="150" placeholder="Write a chat macro" style="width:min(270px,85%)"><button id="st-save-macro">Save</button><button id="st-insert-macro">Insert into chat</button><p style="font-size:12px;color:#b6c7cc">Local notes</p><textarea id="st-notes" maxlength="3000" placeholder="Private notes stored in this browser" style="width:95%;height:70px;background:#17232a;color:#fff"></textarea><button id="st-save-notes">Save notes</button><div id="st-macrobar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:6px">Quick macros: F1–F6 (click to set, then click to insert).</p><div style="margin-top:8px"><button id="st-wheel">Quick wheel: off</button> <span style="font-size:11px;color:#b6c7cc">Hold Insert, point at a message, release to send it.</span></div><div id="st-wheelbar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:4px">Wheel slots: click to send now, right-click to edit the text.</p></div><div class="st-utility" data-page="network" hidden><b>NETWORK EXPERIMENTS</b><p style="font-size:12px;color:#ffcd82">Private rooms only. Delayed pings can disconnect you. Addresses are sensitive.</p><label>Ping delay ms <input id="st-ping-ms" type="number" min="0" max="2000" value="0"></label><button id="st-ping-set">Apply delay</button><p id="st-ping-status">Ping delay: off</p><button id="st-ip-toggle">IP capture: off</button><button id="st-ip-clear">Clear addresses</button><pre id="st-ip-list" style="max-height:90px;overflow:auto;white-space:pre-wrap;color:#ffdd92">Not capturing</pre></div><div class="st-trace" data-page="diagnostics" hidden><div class="st-tracehead"><b>BUTTON TRACER · OFF</b><button id="st-debug-console">Console: on</button><button id="st-record">Start</button><button id="st-clear">Clear</button><button id="st-copy">Copy</button></div><textarea id="st-trace-log" readonly aria-label="Button trace" placeholder="Start tracing, then press buttons in the game."></textarea><pre id="st-patch-report" style="max-height:140px;overflow:auto;margin-top:10px">Not patched yet.</pre></div><div class="st-utility" data-page="visuals" hidden><b>VISUALS &amp; HUD</b><div><button id="st-esp-lines">ESP lines: off</button><button id="st-esp-rings">Player rings: off</button><button id="st-esp-names">Name tags: off</button><button id="st-hitbox">Hitbox ring: off</button><button id="st-vectors">Velocity vectors: off</button><button id="st-deathline">Death line: off</button><button id="st-arrowpath">Arrow preview: off</button><button id="st-hud">HUD: off</button><button id="st-fps">FPS counter: off</button><button id="st-screenshot">Screenshot</button></div><label style="display:block;margin-top:8px">Zoom <input id="st-zoom" type="range" min="50" max="200" value="100" style="vertical-align:middle"> <span id="st-zoom-val" style="font-size:11px;color:#bfd0d8">100%</span> <button id="st-zoom-reset">Reset</button></label><label style="display:block;margin-top:6px">Dimmer <input id="st-dim" type="range" min="0" max="80" value="0" style="vertical-align:middle"> <span id="st-dim-val" style="font-size:11px;color:#bfd0d8">0%</span></label><label style="display:block;margin-top:6px">Hide player <input id="st-hide-name" type="text" placeholder="username" style="width:150px"> <button id="st-hide-add">Hide</button> <button id="st-hide-clear">Show all</button></label><div style="margin-top:8px"><button id="st-namerainbow">Rainbow name: off</button> <input id="st-namecolor" type="color" value="#ff5f5f" style="width:44px;height:24px;vertical-align:middle"> <button id="st-namecolor-set">Set name color</button> <button id="st-namecolor-reset">Restore name</button></div><p style="font-size:11px;color:#bfd0d8;margin-top:6px">ESP draws in the world overlay (needs a round). Zoom is CSS-based; recalibrate teleport after zooming. Hide also masks their skin as a white circle.</p></div><div class="st-utility" data-page="rooms" hidden><b>ROOMS, CHAT &amp; STATS</b><div><button id="st-watch">Room watcher: off</button><button id="st-rejoin">Rejoin room</button><button id="st-autovote">Auto-vote: off</button><button id="st-hidefull">Hide full rooms: off</button><button id="st-hidegmm">Hide GMM rooms: off</button><button id="st-modtop">Modded on top: off</button><button id="st-chattime">Chat timestamps: off</button><button id="st-antispam">Anti-spam: off</button><button id="st-clearchat">Clear chat</button><button id="st-typing">Typing indicator: off</button><button id="st-export">Export settings</button><button id="st-import">Import settings</button><button id="st-export-dl">Download</button><button id="st-import-btn">Load file</button><input id="st-import-file" type="file" accept="application/json,.json" style="display:none"></div><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Mute list (comma-separated names, messages hidden locally)</p><input id="st-mute-list" type="text" placeholder="player1, player2" style="width:95%"><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Map history</p><pre id="st-maphistory" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No maps yet</pre><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Session</p><pre id="st-session" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">—</pre></div><div class="st-foot"><span>Experimental · v3.4</span><span id="st-global-status">HOST MODE</span></div></div>`;
+</style><div class="st-header"><span class="st-mark">✦</span><span class="st-title"><strong>Bonk menu</strong><small>Private room tools</small></span><button id="st-all-off" title="Turn every behavioral module off at once" aria-label="All modules off" style="font-size:12px">⏹</button><button id="st-toggle" title="Collapse menu" aria-label="Collapse menu">−</button></div><div class="st-content"><div class="st-nav" style="flex-wrap:wrap" role="tablist" aria-label="Menu sections"><button class="st-tab active" data-nav="teleport" role="tab">Teleport</button><button class="st-tab" data-nav="gameplay" role="tab">Gameplay</button><button class="st-tab" data-nav="chat" role="tab">Chat</button><button class="st-tab" data-nav="display" role="tab">Display</button><button class="st-tab" data-nav="diagnostics" role="tab">Diagnostics</button><button class="st-tab" data-nav="network" role="tab">Network</button><button class="st-tab" data-nav="visuals" role="tab">Visuals</button><button class="st-tab" data-nav="rooms" role="tab">Rooms</button></div><div class="st-layout" data-page="teleport"><div class="st-side"><b>Teleport</b><small>Test mode</small></div><div class="st-main"><div class="st-heading">Click Teleport <small> | Experimental host tool</small></div><p class="st-tip">Private room with consenting players. Calibrate by clicking your ball in two positions.</p><div class="st-actions"><button id="st-cal">Calibrate</button><button id="st-tp">Click to teleport</button><button id="st-pick">Pick coordinates: off</button><button id="st-grid">Coordinate grid: off</button><label>Checkpoint <select id="st-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label><button id="st-check-save">Save checkpoint</button><button id="st-check-go">Return to checkpoint</button></div><div style="margin-top:10px"><label>X <input id="st-x" type="number" step="any" style="width:70px"></label> <label>Y <input id="st-y" type="number" step="any" style="width:70px"></label> <button id="st-coord-go">Go to coordinates</button><div id="st-tp-history" style="margin-top:4px"></div></div><div style="margin-top:10px"><label>Nudge distance <input id="st-nudge-distance" type="number" value="1" min="0.1" max="25" step="0.1" style="width:70px"></label> <button id="st-nudge-left">←</button><button id="st-nudge-right">→</button><button id="st-nudge-up">↑</button><button id="st-nudge-down">↓</button></div><p class="st-caption">STATUS</p><p id="st-status"></p><p id="st-debug"></p></div></div><div class="st-utility" data-page="display" hidden><b>DISPLAY &amp; CONTROLS</b><div><button id="st-fullscreen">Fullscreen</button><button id="st-chat">Hide chat</button><button id="st-chatpos">Chat position</button><button id="st-rainbow">Accent: default</button><button id="st-reset-window">Reset window position</button></div><label>Menu key <input id="st-hotkey" readonly title="Click and press a key" value="Delete"></label> <span style="font-size:11px;color:#b6c7cc">Click field, then press a key</span></div><div class="st-utility" data-page="gameplay" hidden><b>EXPERIMENTAL MODULES</b><div><button id="st-ai">Autonomous bot: off</button><button id="st-bow">Bow aimbot: off</button><button id="st-heavy">Auto-heavy: off</button><button id="st-grapple">Auto-grapple: off</button><button id="st-quick">Quick start</button><button id="st-afk">Anti-AFK pulse: off</button><button id="st-trajectory">Trajectory: off</button><label>Launch X <input id="st-launch-x" type="number" value="0" min="-25" max="25" style="width:60px"></label><label>Y <input id="st-launch-y" type="number" value="-10" min="-25" max="25" style="width:60px"></label><button id="st-launch">Launch</button><button id="st-stop">Stop movement</button></div><div style="font-size:11px;color:#bfd0d8;margin-top:6px">Bots: private games with consent. Heavy uses Space; hold G for grapple (Z). Bow: hold Z to aim. Avoid running bots together.</div><label style="display:block;margin-top:8px">Room search <input id="st-room-search" type="text" placeholder="Room name" style="width:150px"></label><div><button id="st-freejoin">Free-join: off</button><span style="font-size:11px;color:#ffcd82"> Experimental; private rooms. Mixed-team games are skipped.</span></div><label style="display:block;margin-top:6px">Heavy mode <select id="st-heavy-mode"><option value="collision">collision predict</option><option value="proximity">proximity only</option><option value="tap">contact tap</option></select></label><div style="margin-top:6px"><button id="st-bow-auto">Bow auto-release: off</button> <label style="font-size:11px;color:#bfd0d8">AFK every <input id="st-afk-secs" type="number" min="15" max="300" value="60" style="width:60px"> s</label></div><div style="margin-top:8px"><button id="st-aimlearn">Aim learning: off</button><button id="st-aimlearn-reset">Reset learning</button><span id="st-aimlearn-stat" style="font-size:11px;color:#bfd0d8">Aim learning: idle</span></div><div style="margin-top:8px"><button id="st-phys-freeze">Freeze all</button><button id="st-phys-burst">Burst</button><button id="st-phys-catapult">Catapult</button><button id="st-phys-scatter">Scatter</button><span style="font-size:11px;color:#ffcd82"> Host restart actions</span></div><div style="margin-top:6px"><label>Gravity <select id="st-gravity"><option value="100">normal</option><option value="50">moon 50%</option><option value="0">zero-g</option><option value="150">heavy 150%</option><option value="-100">reverse</option><option value="custom">custom…</option></select></label> <input id="st-gravity-custom" type="number" min="-300" max="300" value="100" style="width:60px"> <button id="st-gravity-set">Apply gravity</button></div><p id="st-gravity-status" style="font-size:11px;color:#bfd0d8;margin:4px 0 0">Gravity: engine default</p><div style="margin-top:8px"><button id="st-mode-classic">Mode: classic</button><button id="st-mode-zerog">Space ball</button><button id="st-mode-moon">Moon hop</button><button id="st-mode-heavy">Sumo</button><button id="st-mode-chaos">Gravity chaos</button><button id="st-mode-boost">Boost mode</button></div><p id="st-mode-status" style="font-size:11px;color:#bfd0d8;margin:4px 0 0">Game mode: classic</p><p style="margin:8px 0 4px">Room activity</p><div id="st-activity" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No events yet</div></div><div class="st-utility" data-page="chat" hidden><b>CHAT TOOLS</b><div><button id="st-highlight">Chat highlights: off</button></div><p style="color:#bfd0d8;font-size:12px">Save a message, then insert it into chat. You send it yourself.</p><input id="st-macro" type="text" maxlength="150" placeholder="Write a chat macro" style="width:min(270px,85%)"><button id="st-save-macro">Save</button><button id="st-insert-macro">Insert into chat</button><p style="font-size:12px;color:#b6c7cc">Local notes</p><textarea id="st-notes" maxlength="3000" placeholder="Private notes stored in this browser" style="width:95%;height:70px;background:#17232a;color:#fff"></textarea><button id="st-save-notes">Save notes</button><div id="st-macrobar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:6px">Quick macros: F1–F6 (click to set, then click to insert).</p><div style="margin-top:8px"><button id="st-wheel">Quick wheel: off</button> <span style="font-size:11px;color:#b6c7cc">Hold Insert, point at a message, release to send it.</span></div><div id="st-wheelbar" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"></div><p style="font-size:11px;color:#b6c7cc;margin-top:4px">Wheel slots: click to send now, right-click to edit the text.</p><div style="margin-top:8px"><button id="st-chatgpt">AI assistant: off</button></div><label style="display:block;margin-top:4px;font-size:11px;color:#b6c7cc">API key <input id="st-chatgpt-key" type="password" placeholder="sk-…" style="width:180px"></label><label style="display:block;margin-top:3px;font-size:11px;color:#b6c7cc">Model <input id="st-chatgpt-model" type="text" value="gpt-4o-mini" style="width:120px"> Endpoint <input id="st-chatgpt-endpoint" type="text" value="https://api.openai.com/v1/chat/completions" style="width:230px"></label><label style="display:block;margin-top:3px;font-size:11px;color:#b6c7cc">Trigger word <input id="st-chatgpt-trigger" type="text" value="gpt" style="width:80px"></label><div style="margin-top:8px"><button id="st-translate">Live translate: off</button> <select id="st-translate-lang"><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="ru">Русский</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh-CN">中文</option><option value="ar">العربية</option><option value="hi">हिन्दी</option><option value="tr">Türkçe</option><option value="pl">Polski</option></select></div><p id="st-translate-status" style="font-size:11px;color:#bfd0d8;margin:4px 0 0">Translate: off</p></div><div class="st-utility" data-page="network" hidden><b>NETWORK EXPERIMENTS</b><p style="font-size:12px;color:#ffcd82">Private rooms only. Delayed pings can disconnect you. Addresses are sensitive.</p><label>Ping delay ms <input id="st-ping-ms" type="number" min="0" max="2000" value="0"></label><button id="st-ping-set">Apply delay</button><p id="st-ping-status">Ping delay: off</p><button id="st-ip-toggle">IP capture: off</button><button id="st-ip-clear">Clear addresses</button><pre id="st-ip-list" style="max-height:90px;overflow:auto;white-space:pre-wrap;color:#ffdd92">Not capturing</pre></div><div class="st-trace" data-page="diagnostics" hidden><div class="st-tracehead"><b>BUTTON TRACER · OFF</b><button id="st-debug-console">Console: on</button><button id="st-record">Start</button><button id="st-clear">Clear</button><button id="st-copy">Copy</button></div><textarea id="st-trace-log" readonly aria-label="Button trace" placeholder="Start tracing, then press buttons in the game."></textarea><pre id="st-patch-report" style="max-height:140px;overflow:auto;margin-top:10px">Not patched yet.</pre></div><div class="st-utility" data-page="visuals" hidden><b>VISUALS &amp; HUD</b><div><button id="st-esp-lines">ESP lines: off</button><button id="st-esp-rings">Player rings: off</button><button id="st-esp-names">Name tags: off</button><button id="st-hitbox">Hitbox ring: off</button><button id="st-vectors">Velocity vectors: off</button><button id="st-deathline">Death line: off</button><button id="st-arrowpath">Arrow preview: off</button><button id="st-hud">HUD: off</button><button id="st-fps">FPS counter: off</button><button id="st-screenshot">Screenshot</button></div><label style="display:block;margin-top:8px">Zoom <input id="st-zoom" type="range" min="50" max="200" value="100" style="vertical-align:middle"> <span id="st-zoom-val" style="font-size:11px;color:#bfd0d8">100%</span> <button id="st-zoom-reset">Reset</button></label><label style="display:block;margin-top:6px">Dimmer <input id="st-dim" type="range" min="0" max="80" value="0" style="vertical-align:middle"> <span id="st-dim-val" style="font-size:11px;color:#bfd0d8">0%</span></label><label style="display:block;margin-top:6px">Hide player <input id="st-hide-name" type="text" placeholder="username" style="width:150px"> <button id="st-hide-add">Hide</button> <button id="st-hide-clear">Show all</button></label><div style="margin-top:8px"><button id="st-namerainbow">Rainbow name: off</button> <input id="st-namecolor" type="color" value="#ff5f5f" style="width:44px;height:24px;vertical-align:middle"> <button id="st-namecolor-set">Set name color</button> <button id="st-namecolor-reset">Restore name</button></div><div style="margin-top:8px"><button id="st-acc-capture">Account capture: off</button> <input id="st-acc-pass" type="password" placeholder="master passphrase" style="width:150px"> <button id="st-acc-unlock">Unlock / set</button> <button id="st-acc-export">Export vault</button> <button id="st-acc-import">Import vault</button> <input id="st-acc-import-file" type="file" accept="application/json,.json" style="display:none"></div><div id="st-acc-list" style="margin-top:6px;max-height:90px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">Vault locked — set a master passphrase first.</div><p id="st-acc-status" style="font-size:11px;color:#ffcd82;margin:4px 0 0">Accounts are stored AES-encrypted in this browser only. Captured only when you log in yourself.</p><div style="margin-top:8px"><label>Music <input id="st-music-url" type="text" placeholder="YouTube URL or ID" style="width:180px"></label> <button id="st-music-play">Play</button> <button id="st-music-stop">Stop</button></div><label style="display:block;margin-top:3px;font-size:11px;color:#b6c7cc">Volume <input id="st-music-vol" type="range" min="0" max="100" value="60" style="vertical-align:middle"> <span id="st-music-vol-val">60%</span></label></div><p style="font-size:11px;color:#bfd0d8;margin-top:6px">ESP draws in the world overlay (needs a round). Zoom is CSS-based; recalibrate teleport after zooming. Hide also masks their skin as a white circle.</p></div><div class="st-utility" data-page="rooms" hidden><b>ROOMS, CHAT &amp; STATS</b><div><button id="st-watch">Room watcher: off</button><button id="st-rejoin">Rejoin room</button><button id="st-autovote">Auto-vote: off</button><button id="st-hidefull">Hide full rooms: off</button><button id="st-hidegmm">Hide GMM rooms: off</button><button id="st-modtop">Modded on top: off</button><button id="st-chattime">Chat timestamps: off</button><button id="st-antispam">Anti-spam: off</button><button id="st-clearchat">Clear chat</button><button id="st-typing">Typing indicator: off</button><button id="st-typing-display">Typing display: off</button><button id="st-autorejoin">Auto rejoin: off</button><button id="st-xp-farm">XP farmer: off</button><label style="font-size:11px;color:#b6c7cc">every <input id="st-xp-interval" type="number" min="1" max="60" value="2" style="width:45px"> s</label><span id="st-xp-count" style="font-size:11px;color:#b6c7cc">0 req</span><button id="st-export">Export settings</button><button id="st-import">Import settings</button><button id="st-export-dl">Download</button><button id="st-import-btn">Load file</button><input id="st-import-file" type="file" accept="application/json,.json" style="display:none"></div><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Mute list (comma-separated names, messages hidden locally)</p><input id="st-mute-list" type="text" placeholder="player1, player2" style="width:95%"><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Map history</p><pre id="st-maphistory" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">No maps yet</pre><p style="margin:8px 0 4px;font-size:11px;color:#b6c7cc">Session</p><pre id="st-session" style="max-height:70px;overflow:auto;background:#101d27aa;font:11px monospace;padding:5px">—</pre></div><div class="st-foot"><span>Experimental · v3.5</span><span id="st-global-status">HOST MODE</span></div></div>`;
     // Reuse every existing control so its event handlers and state stay intact.
     function buildPage(name, html, ids) {
       const page = box.querySelector('[data-page="' + name + '"]');
@@ -778,20 +799,20 @@
     const row = content => '<div class="ui-row">' + content + '</div>';
     const p = place;
     buildPage('teleport', '<div class="st-main">' + heading('Movement / Host tool','Teleport','Calibrate first, then click where you want to go.') + card('Click teleport', row(p('st-cal') + p('st-tp') + p('st-pick') + p('st-grid')), 'EXPERIMENTAL') + '<div class="ui-grid" style="margin-top:10px">' + card('Checkpoint', row('<label class="ui-label">Slot ' + p('st-slot') + '</label>') + row(p('st-check-save') + p('st-check-go'))) + card('Coordinates', row('<label class="ui-label">X ' + p('st-x') + '</label><label class="ui-label">Y ' + p('st-y') + '</label>') + row(p('st-coord-go')) + p('st-tp-history')) + '</div>' + card('Nudge', row('<label class="ui-label">Distance ' + p('st-nudge-distance') + '</label>' + p('st-nudge-left') + p('st-nudge-right') + p('st-nudge-up') + p('st-nudge-down'))) + card('Status', p('st-status') + '<div style="height:8px"></div>' + p('st-debug')) + '</div>', ['st-cal','st-tp','st-grid','st-slot','st-check-save','st-check-go','st-x','st-y','st-coord-go','st-tp-history','st-pick','st-nudge-distance','st-nudge-left','st-nudge-right','st-nudge-up','st-nudge-down','st-status','st-debug']);
-    buildPage('gameplay', heading('Tools / Private room','Gameplay','Choose the assists and room tools you want to use.') + card('Assists', '<div class="ui-modules">' + ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory'].map(p).join('') + '</div><p class="ui-note">Use with consent. Avoid running bots together. Heavy: Space · Grapple: hold G · Bow: hold Z.</p>','EXPERIMENTAL') + card('Movement', row('<label class="ui-label">X ' + p('st-launch-x') + '</label><label class="ui-label">Y ' + p('st-launch-y') + '</label>' + p('st-launch') + p('st-stop') + p('st-quick'))) + card('Bot tuning', row(p('st-heavy-mode') + p('st-bow-auto')) + row('<label class="ui-label">AFK every ' + p('st-afk-secs') + ' s</label>')) + card('Aim learning', row(p('st-aimlearn') + p('st-aimlearn-reset')) + p('st-aimlearn-stat') + '<p class="ui-note">Bow shots are scored after release and a per-distance aim bias corrects systematic error.</p>') + card('Physics playground', row(p('st-phys-freeze') + p('st-phys-burst') + p('st-phys-catapult') + p('st-phys-scatter')) + row('<label class="ui-label">Gravity ' + p('st-gravity') + '</label>' + p('st-gravity-custom') + p('st-gravity-set')) + p('st-gravity-status') + '<p class="ui-note ui-warning">Host-only; state actions restart the round for everyone. Gravity applies instantly when the engine hook is installed (see Diagnostics).</p>') + card('Room', row(p('st-freejoin') + '<label class="ui-label">Search ' + p('st-room-search') + '</label>') + '<p class="ui-note ui-warning">Free-join is experimental; mixed-team games are skipped.</p><div style="height:9px"></div>' + p('st-activity')), ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory','st-launch-x','st-launch-y','st-launch','st-stop','st-quick','st-freejoin','st-room-search','st-activity','st-heavy-mode','st-bow-auto','st-afk-secs','st-aimlearn','st-aimlearn-reset','st-aimlearn-stat','st-phys-freeze','st-phys-burst','st-phys-catapult','st-phys-scatter','st-gravity','st-gravity-custom','st-gravity-set','st-gravity-status']);
-    buildPage('chat', heading('Tools / Communication','Chat','Quick messages and notes, stored on this browser.') + card('Highlights', row(p('st-highlight'))) + card('Message shortcut', '<div class="ui-stack">' + p('st-macro') + row(p('st-save-macro') + p('st-insert-macro')) + '</div><p class="ui-note">Insert your saved message into chat; you decide when to send it.</p>') + card('Quick macros', p('st-macrobar') + '<p class="ui-note">F1-F6 insert, click empty slot to set, right-click to edit.</p>') + card('Quick chat wheel', row(p('st-wheel')) + p('st-wheelbar') + '<p class="ui-note">Hold Insert over the game to open the radial wheel; point and release to send. Click a slot to send now, right-click to edit.</p>') + card('Private notes', '<div class="ui-stack">' + p('st-notes') + row(p('st-save-notes')) + '</div>'), ['st-highlight','st-macro','st-save-macro','st-insert-macro','st-notes','st-save-notes','st-macrobar','st-wheel','st-wheelbar']);
+    buildPage('gameplay', heading('Tools / Private room','Gameplay','Choose the assists and room tools you want to use.') + card('Assists', '<div class="ui-modules">' + ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory'].map(p).join('') + '</div><p class="ui-note">Use with consent. Avoid running bots together. Heavy: Space · Grapple: hold G · Bow: hold Z.</p>','EXPERIMENTAL') + card('Movement', row('<label class="ui-label">X ' + p('st-launch-x') + '</label><label class="ui-label">Y ' + p('st-launch-y') + '</label>' + p('st-launch') + p('st-stop') + p('st-quick'))) + card('Bot tuning', row(p('st-heavy-mode') + p('st-bow-auto')) + row('<label class="ui-label">AFK every ' + p('st-afk-secs') + ' s</label>')) + card('Aim learning', row(p('st-aimlearn') + p('st-aimlearn-reset')) + p('st-aimlearn-stat') + '<p class="ui-note">Bow shots are scored after release and a per-distance aim bias corrects systematic error.</p>') + card('Physics playground', row(p('st-phys-freeze') + p('st-phys-burst') + p('st-phys-catapult') + p('st-phys-scatter')) + row('<label class="ui-label">Gravity ' + p('st-gravity') + '</label>' + p('st-gravity-custom') + p('st-gravity-set')) + p('st-gravity-status') + '<p class="ui-note ui-warning">Host-only; state actions restart the round for everyone. Gravity applies instantly when the engine hook is installed (see Diagnostics).</p>') + card('Custom game modes', row(p('st-mode-classic') + p('st-mode-zerog') + p('st-mode-moon') + p('st-mode-heavy') + p('st-mode-chaos') + p('st-mode-boost')) + p('st-mode-status') + '<p class="ui-note">Preset modes combine the gravity hook and physics actions. Chaos reshuffles gravity every 12 s; Boost bursts every 15 s. /mode &lt;name&gt; in chat.</p>') + card('Room', row(p('st-freejoin') + '<label class="ui-label">Search ' + p('st-room-search') + '</label>') + '<p class="ui-note ui-warning">Free-join is experimental; mixed-team games are skipped.</p><div style="height:9px"></div>' + p('st-activity')), ['st-ai','st-bow','st-heavy','st-grapple','st-afk','st-trajectory','st-launch-x','st-launch-y','st-launch','st-stop','st-quick','st-freejoin','st-room-search','st-activity','st-heavy-mode','st-bow-auto','st-afk-secs','st-aimlearn','st-aimlearn-reset','st-aimlearn-stat','st-phys-freeze','st-phys-burst','st-phys-catapult','st-phys-scatter','st-gravity','st-gravity-custom','st-gravity-set','st-gravity-status','st-mode-classic','st-mode-zerog','st-mode-moon','st-mode-heavy','st-mode-chaos','st-mode-boost','st-mode-status']);
+    buildPage('chat', heading('Tools / Communication','Chat','Quick messages and notes, stored on this browser.') + card('Highlights', row(p('st-highlight'))) + card('Message shortcut', '<div class="ui-stack">' + p('st-macro') + row(p('st-save-macro') + p('st-insert-macro')) + '</div><p class="ui-note">Insert your saved message into chat; you decide when to send it.</p>') + card('Quick macros', p('st-macrobar') + '<p class="ui-note">F1-F6 insert, click empty slot to set, right-click to edit.</p>') + card('Quick chat wheel', row(p('st-wheel')) + p('st-wheelbar') + '<p class="ui-note">Hold Insert over the game to open the radial wheel; point and release to send. Click a slot to send now, right-click to edit.</p>') + card('AI assistant', row(p('st-chatgpt')) + '<div class="ui-stack">' + '<label class="ui-label">API key ' + p('st-chatgpt-key') + '</label>' + row('<label class="ui-label">Model ' + p('st-chatgpt-model') + '</label><label class="ui-label">Endpoint ' + p('st-chatgpt-endpoint') + '</label>') + row('<label class="ui-label">Trigger ' + p('st-chatgpt-trigger') + '</label>') + '</div><p class="ui-note ui-warning">Chat text and your key are sent to the API provider when triggered. Key stays in this browser.</p>') + card('Live translator', row(p('st-translate') + '<label class="ui-label">To ' + p('st-translate-lang') + '</label>') + p('st-translate-status') + '<p class="ui-note">Incoming messages get a translated line under them. Text is sent to Google Translate.</p>') + card('Private notes', '<div class="ui-stack">' + p('st-notes') + row(p('st-save-notes')) + '</div>'), ['st-highlight','st-macro','st-save-macro','st-insert-macro','st-notes','st-save-notes','st-macrobar','st-wheel','st-wheelbar','st-chatgpt','st-chatgpt-key','st-chatgpt-model','st-chatgpt-endpoint','st-chatgpt-trigger','st-translate','st-translate-lang','st-translate-status']);
     buildPage('display', heading('Settings / Interface','Display & controls','Make the game and menu comfortable to use.') + card('Game view', row(p('st-fullscreen') + p('st-chat') + p('st-chatpos'))) + card('Menu', row(p('st-rainbow') + p('st-reset-window')) + '<div style="height:12px"></div>' + row('<label class="ui-label">Menu key ' + p('st-hotkey') + '</label>') + '<p class="ui-note">Click the key field, then press a key.</p>'), ['st-fullscreen','st-chat','st-chatpos','st-rainbow','st-reset-window','st-hotkey']);
     buildPage('network', heading('Experiments / Private room','Network','Optional network tools. Addresses are sensitive.') + card('Ping delay', row('<label class="ui-label">Milliseconds ' + p('st-ping-ms') + '</label>' + p('st-ping-set')) + '<div style="height:10px"></div>' + p('st-ping-status') + '<p class="ui-note ui-warning">Delaying pings can disconnect you.</p>') + card('IP capture', row(p('st-ip-toggle') + p('st-ip-clear')) + '<p class="ui-note">Opt-in, stored in memory only. Clear when finished.</p><div style="height:9px"></div>' + p('st-ip-list')), ['st-ping-ms','st-ping-set','st-ping-status','st-ip-toggle','st-ip-clear','st-ip-list']);
     buildPage('diagnostics', heading('Tools / Troubleshooting','Diagnostics','Record button activity to help investigate problems.') + card('Button tracer', '<div class="st-tracehead ui-row"><b>BUTTON TRACER · OFF</b>' + p('st-debug-console') + p('st-record') + p('st-clear') + p('st-copy') + '</div><div style="height:10px"></div>' + p('st-trace-log') + '<p class="ui-note">Review the trace before sharing. Text inputs and network payloads are not recorded.</p>') + card('Patch report', p('st-patch-report') + '<p class="ui-note">Where the menu hooked into the game source. Share this if a bonk update breaks the menu.</p>', 'SOURCE MAP'), ['st-debug-console','st-record','st-clear','st-copy','st-trace-log','st-patch-report']);
-    buildPage('visuals', heading('Overlay / Visuals','Visuals & HUD','ESP overlays, camera and capture tools.') + card('ESP overlays', row(p('st-esp-lines') + p('st-esp-rings') + p('st-esp-names') + p('st-hitbox') + p('st-vectors') + p('st-deathline') + p('st-arrowpath'))) + card('HUD & capture', row(p('st-hud') + p('st-fps') + p('st-screenshot')) + row('<label class="ui-label">Zoom ' + p('st-zoom') + ' ' + p('st-zoom-val') + '</label>' + p('st-zoom-reset')) + row('<label class="ui-label">Dimmer ' + p('st-dim') + ' ' + p('st-dim-val') + '</label>')) + card('Player filter', row('<label class="ui-label">Hide ' + p('st-hide-name') + '</label>' + p('st-hide-add') + p('st-hide-clear'))) + card('Name & style', row(p('st-namerainbow') + p('st-namecolor') + p('st-namecolor-set') + p('st-namecolor-reset')) + '<p class="ui-note">Experimental: broadcasts name-color style packets; visible only on game builds that honor them.</p>'), ['st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-hud','st-fps','st-screenshot','st-zoom','st-zoom-val','st-zoom-reset','st-dim','st-dim-val','st-hide-name','st-hide-add','st-hide-clear','st-namerainbow','st-namecolor','st-namecolor-set','st-namecolor-reset']);
-    buildPage('rooms', heading('Tools / Rooms','Rooms, chat & stats','Watchers, chat filters, and session info.') + card('Room tools', row(p('st-watch') + p('st-rejoin') + p('st-autovote')) + row(p('st-hidefull') + p('st-hidegmm') + p('st-modtop'))) + card('Chat filters', row(p('st-chattime') + p('st-antispam') + p('st-typing') + p('st-clearchat')) + '<div style="height:9px"></div>' + '<label class="ui-label">Mute list ' + p('st-mute-list') + '</label>') + card('History & session', p('st-maphistory') + '<div style="height:8px"></div>' + p('st-session')) + card('Settings', row(p('st-export') + p('st-import') + p('st-export-dl') + p('st-import-btn')) + p('st-import-file') + '<p class="ui-note">Export/Download save every toggle as JSON; Import/Load file restores it.</p>'), ['st-watch','st-rejoin','st-autovote','st-hidefull','st-hidegmm','st-modtop','st-chattime','st-antispam','st-typing','st-clearchat','st-mute-list','st-maphistory','st-session','st-export','st-import','st-export-dl','st-import-btn','st-import-file']);
+    buildPage('visuals', heading('Overlay / Visuals','Visuals & HUD','ESP overlays, camera and capture tools.') + card('ESP overlays', row(p('st-esp-lines') + p('st-esp-rings') + p('st-esp-names') + p('st-hitbox') + p('st-vectors') + p('st-deathline') + p('st-arrowpath'))) + card('HUD & capture', row(p('st-hud') + p('st-fps') + p('st-screenshot')) + row('<label class="ui-label">Zoom ' + p('st-zoom') + ' ' + p('st-zoom-val') + '</label>' + p('st-zoom-reset')) + row('<label class="ui-label">Dimmer ' + p('st-dim') + ' ' + p('st-dim-val') + '</label>')) + card('Player filter', row('<label class="ui-label">Hide ' + p('st-hide-name') + '</label>' + p('st-hide-add') + p('st-hide-clear'))) + card('Name & style', row(p('st-namerainbow') + p('st-namecolor') + p('st-namecolor-set') + p('st-namecolor-reset')) + '<p class="ui-note">Experimental: broadcasts name-color style packets; visible only on game builds that honor them.</p>') + card('Account switcher', row(p('st-acc-capture') + p('st-acc-pass') + p('st-acc-unlock')) + row(p('st-acc-export') + p('st-acc-import') + p('st-acc-import-file')) + p('st-acc-list') + p('st-acc-status') + '<p class="ui-note">Captures your own logins on this browser and stores them AES-encrypted behind a master passphrase. Click an account to log in as it.</p>') + card('Music player', row('<label class="ui-label">URL ' + p('st-music-url') + '</label>' + p('st-music-play') + p('st-music-stop')) + row('<label class="ui-label">Volume ' + p('st-music-vol') + ' ' + p('st-music-vol-val') + '</label>')), ['st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-hud','st-fps','st-screenshot','st-zoom','st-zoom-val','st-zoom-reset','st-dim','st-dim-val','st-hide-name','st-hide-add','st-hide-clear','st-namerainbow','st-namecolor','st-namecolor-set','st-namecolor-reset','st-acc-capture','st-acc-pass','st-acc-unlock','st-acc-export','st-acc-import','st-acc-import-file','st-acc-list','st-acc-status','st-music-url','st-music-play','st-music-stop','st-music-vol','st-music-vol-val']);
+    buildPage('rooms', heading('Tools / Rooms','Rooms, chat & stats','Watchers, chat filters, and session info.') + card('Room tools', row(p('st-watch') + p('st-rejoin') + p('st-autovote') + p('st-autorejoin')) + row(p('st-hidefull') + p('st-hidegmm') + p('st-modtop'))) + card('XP farmer', row(p('st-xp-farm') + '<label class="ui-label">Interval ' + p('st-xp-interval') + '</label>' + p('st-xp-count')) + '<p class="ui-note">Sends the game\'s own XP-request packet (42[38]) on an interval while you are in a room and logged in. The server decides what it grants; it can rate-limit or ignore repeats.</p>') + card('Chat filters', row(p('st-chattime') + p('st-antispam') + p('st-typing') + p('st-typing-display') + p('st-clearchat')) + '<div style="height:9px"></div>' + '<label class="ui-label">Mute list ' + p('st-mute-list') + '</label>') + card('History & session', p('st-maphistory') + '<div style="height:8px"></div>' + p('st-session')) + card('Settings', row(p('st-export') + p('st-import') + p('st-export-dl') + p('st-import-btn')) + p('st-import-file') + '<p class="ui-note">Export/Download save every toggle as JSON; Import/Load file restores it.</p>'), ['st-watch','st-rejoin','st-autovote','st-hidefull','st-hidegmm','st-modtop','st-chattime','st-antispam','st-typing','st-typing-display','st-autorejoin','st-xp-farm','st-xp-interval','st-xp-count','st-clearchat','st-mute-list','st-maphistory','st-session','st-export','st-import','st-export-dl','st-import-btn','st-import-file']);
     box.querySelector('#st-notes').style.cssText = 'width:100%;height:88px';
     box.querySelector('#st-macro').style.cssText = 'width:100%';
     box.querySelector('#st-trace-log').style.cssText = 'width:100%;height:130px';
     box.querySelector('#st-ping-ms').style.width = '90px';
     box.querySelector('#st-hotkey').style.width = '100px';
     document.body.appendChild(box); label = box.querySelector('#st-status'); globalLabel = box.querySelector('#st-global-status'); update();
-    const switchIds = ["st-ai", "st-bow", "st-heavy", "st-grapple", "st-afk", "st-trajectory", "st-freejoin", "st-highlight", "st-ip-toggle", "st-grid", "st-debug-console", "st-esp-lines", "st-esp-rings", "st-esp-names", "st-hitbox", "st-vectors", "st-deathline", "st-arrowpath", "st-hud", "st-fps", "st-watch", "st-autovote", "st-hidefull", "st-hidegmm", "st-modtop", "st-chattime", "st-antispam", "st-typing", "st-bow-auto", "st-aimlearn", "st-wheel", "st-namerainbow"];
+    const switchIds = ["st-ai", "st-bow", "st-heavy", "st-grapple", "st-afk", "st-trajectory", "st-freejoin", "st-highlight", "st-ip-toggle", "st-grid", "st-debug-console", "st-esp-lines", "st-esp-rings", "st-esp-names", "st-hitbox", "st-vectors", "st-deathline", "st-arrowpath", "st-hud", "st-fps", "st-watch", "st-autovote", "st-hidefull", "st-hidegmm", "st-modtop", "st-chattime", "st-antispam", "st-typing", "st-bow-auto", "st-aimlearn", "st-wheel", "st-namerainbow", "st-chatgpt", "st-translate", "st-typing-display", "st-autorejoin", "st-acc-capture"];
     switchIds.forEach(id => {
       const button = box.querySelector("#" + id);
       const sync = () => { button.dataset.switch = /:\s*on\s*$/i.test(button.textContent) ? "on" : "off"; };
@@ -1641,6 +1662,10 @@
     muteInput.addEventListener('change', () => { S.muteList = muteInput.value; persist(); muteNames = S.muteList.split(',').map(x => x.trim().toLowerCase()).filter(Boolean); });
     let lastMsg = { text: '', at: 0 };
     function processChatNode(node) {
+      processChatNodeBase(node);
+      try { stTranslateNode(node); } catch (e) {}
+    }
+    function processChatNodeBase(node) {
       if (!node || node.nodeType !== 1) return;
       if (node.dataset && node.dataset.stProcessed === '1') return; // no double timestamps
       if (node.dataset) node.dataset.stProcessed = '1';
@@ -1673,7 +1698,7 @@
         if (!target) { all = false; continue; }
         chatObserved[id] = true;
         new MutationObserver(recs => {
-          for (const r of recs) for (const n of r.addedNodes) if (S.chatTime || S.antiSpam || muteNames.length) processChatNode(n);
+          for (const r of recs) for (const n of r.addedNodes) if (S.chatTime || S.antiSpam || S.translateOn || muteNames.length) processChatNode(n);
         }).observe(target, { childList: true });
       }
       if (all) clearInterval(chatObsWait);
@@ -2150,6 +2175,496 @@
       if (origStyle) applyNameStyle(origStyle.slice(), true);
       mod.status = 'Name style restored.'; update();
     };
+    // ==================== v3.5 FEATURE PACK ====================
+    // Harvested from: Chat Typing Indicator (586025), Account Switcher (543342),
+    // Automatic Re-Join (456707), ChatGPT Integration (470447, MIT) and the
+    // Music & Live Chat Translator (569820). See HARVEST.md for licenses.
+    // ---- typing display: lobby avatar bubbles + in-game "X is typing…" line ----
+    const names = mod.playerNames = mod.playerNames || {};
+    const typingTimers = {};
+    let typingLineEl = null, typingHooked = false;
+    const TYPING_CLEAR_MS = 3000;
+    function stEnsureIngameHook() {
+      const chatEl = document.getElementById('ingamechatcontent');
+      if (!chatEl || typingHooked) return chatEl;
+      typingHooked = true;
+      const originalAppend = chatEl.appendChild.bind(chatEl);
+      chatEl.appendChild = function (node) {
+        const result = originalAppend(node);
+        const indicator = document.getElementById('st-typing-line');
+        if (indicator && indicator !== node) originalAppend(indicator);
+        return result;
+      };
+      return chatEl;
+    }
+    function stTypingLineRender(typers) {
+      const chatEl = stEnsureIngameHook();
+      if (!chatEl) return;
+      let el = document.getElementById('st-typing-line');
+      if (!typers.size) { if (el) el.remove(); typingLineEl = null; return; }
+      const label = [...typers].map(id => names[id] || ('Player ' + id));
+      const text = label.length === 1 ? label[0] + ' is typing…' : label.slice(0, -1).join(', ') + ' and ' + label[label.length - 1] + ' are typing…';
+      const isNew = !el;
+      let span;
+      if (!el) {
+        el = document.createElement('div'); el.id = 'st-typing-line'; el.style.cssText = 'padding:1px 4px;';
+        span = document.createElement('span'); span.style.cssText = 'color:#AA88FF;font-style:italic;';
+        el.appendChild(span); chatEl.appendChild(el);
+      } else span = el.firstElementChild;
+      span.textContent = text;
+      chatEl.scrollTop = chatEl.scrollHeight;
+      typingLineEl = el;
+      if (isNew) stWakeChat();
+    }
+    const gameTypers = new Set();
+    function stBubbleSvg() {
+      return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2C6.5 2 2 5.6 2 10c0 2.6 1.6 4.9 4 6.3-.1.9-.5 2.1-1.4 3.2-.2.2-.1.5.2.5 1.8-.2 3.4-1 4.5-1.8 .9.2 1.8.3 2.7.3 5.5 0 10-3.6 10-8s-4.5-8-10-8z" fill="#E6007A" stroke="#ffffff" stroke-width="1.2"/><circle cx="8" cy="10" r="1.3" fill="#ffffff"/><circle cx="12" cy="10" r="1.3" fill="#ffffff"/><circle cx="16" cy="10" r="1.3" fill="#ffffff"/></svg>';
+    }
+    function stLobbyBadge(id) {
+      const name = names[id];
+      if (!name) return;
+      let entry = null;
+      for (const n of document.getElementsByClassName('newbonklobby_playerentry_name')) {
+        if (n.textContent === name) { entry = n.parentElement; break; }
+      }
+      const avatar = entry && entry.querySelector('.newbonklobby_playerentry_avatar');
+      if (!avatar) return;
+      if (getComputedStyle(avatar).position === 'static') avatar.style.position = 'relative';
+      let badge = avatar.querySelector('.st-typing-bubble');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.className = 'st-typing-bubble';
+        badge.style.cssText = 'position:absolute;top:-4px;left:-4px;width:16px;height:16px;z-index:200;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))';
+        badge.innerHTML = stBubbleSvg();
+        avatar.appendChild(badge);
+      }
+      clearTimeout(typingTimers['b' + id]);
+      typingTimers['b' + id] = setTimeout(() => { const b = badge; if (b && b.parentElement) b.remove(); }, TYPING_CLEAR_MS);
+    }
+    function stTypingShow(id) {
+      if (!S.typingDisplay || !Number.isInteger(id)) return;
+      const inGame = (function () { const gr = document.getElementById('gamerenderer'); return !!(gr && gr.style.visibility !== 'hidden'); })();
+      if (inGame) {
+        gameTypers.add(id);
+        stTypingLineRender(gameTypers);
+        clearTimeout(typingTimers[id]);
+        typingTimers[id] = setTimeout(() => { gameTypers.delete(id); stTypingLineRender(gameTypers); }, TYPING_CLEAR_MS);
+      } else stLobbyBadge(id);
+    }
+    function stTypingClear(id) {
+      clearTimeout(typingTimers[id]); clearTimeout(typingTimers['b' + id]);
+      gameTypers.delete(id); stTypingLineRender(gameTypers);
+    }
+    // Double-Enter chat nudge (reveals the log without stealing focus; inputs
+    // are emptied first so nothing is ever sent).
+    function stWakeChat() {
+      try {
+        const lobbyInput = document.getElementById('newbonklobby_chat_input');
+        const gameInput = document.getElementById('ingamechatinputtext');
+        if (!lobbyInput || !gameInput) return;
+        if (document.activeElement === gameInput || document.activeElement === lobbyInput) return;
+        const sl = lobbyInput.value, sg = gameInput.value;
+        lobbyInput.value = ''; gameInput.value = '';
+        const fire = () => { const e = document.createEvent('HTMLEvents'); e.initEvent('keydown', true, false); e.keyCode = 13; document.dispatchEvent(e); };
+        fire(); fire();
+        lobbyInput.value = sl; gameInput.value = sg;
+      } catch (e) {}
+    }
+    // Names + typing packets ride the existing packet taps.
+    (function () {
+      const prev = freeJoin.onPacket;
+      if (typeof prev !== 'function') return;
+      freeJoin.onPacket = function (packet, socket) {
+        try {
+          if (Array.isArray(packet)) {
+            if (packet[0] === 3 && Array.isArray(packet[3])) packet[3].forEach((p, i) => { if (p && p.userName) names[i] = p.userName; });
+            else if (packet[0] === 4 && Number.isInteger(packet[1]) && typeof packet[3] === 'string') names[packet[1]] = packet[3];
+            else if (packet[0] === 5 && Number.isInteger(packet[1])) { delete names[packet[1]]; stTypingClear(packet[1]); }
+          }
+        } catch (e) {}
+        return prev.call(this, packet, socket);
+      };
+      const prevEv = mod.roomEvent;
+      mod.roomEvent = (id, pkt) => {
+        try { if (id === 30) stTypingShow(pkt && pkt[1]); } catch (e) {}
+        if (prevEv) prevEv(id, pkt);
+      };
+    })();
+    stToggle('st-typing-display', 'typingDisplay', false, 'Typing display');
+    // ---- auto rejoin (flow harvested from Automatic Re-Join, GPL-3.0) ----
+    let rejoinBusy = false, rejoinTries = 0;
+    stToggle('st-autorejoin', 'autoRejoin', false, 'Auto rejoin');
+    setInterval(() => {
+      if (!S.autoRejoin || rejoinBusy) return;
+      const t = document.getElementById('sm_connectingWindow_text');
+      if (!t) return;
+      const txt = t.innerText || t.textContent || '';
+      if (!/room_full|no_entry_client/.test(txt)) return;
+      if (rejoinTries >= 5) { rejoinTries = 0; mod.status = 'Auto rejoin: gave up after 5 attempts.'; update(); return; }
+      rejoinBusy = true; rejoinTries++;
+      const pass = (document.getElementById('roomlistjoinpasswordtext') || {}).value || '';
+      mod.status = 'Auto rejoin: attempt ' + rejoinTries + ' (room full / no entry).'; update();
+      setTimeout(() => { const c = document.getElementById('sm_connectingWindowCancelButton'); if (c) c.click(); }, 1000);
+      setTimeout(() => { const j = document.getElementById('roomlistjoinbutton'); if (j) j.click(); }, 2000);
+      setTimeout(() => {
+        const w = document.getElementById('roomlistjoinpasswordwindowcontainer');
+        if (w && w.style.visibility === 'visible') {
+          const pi = document.getElementById('roomlistjoinpasswordtext');
+          if (pi) pi.value = pass;
+          setTimeout(() => { const pj = document.getElementById('roomlistpassjoinbutton'); if (pj) pj.click(); rejoinBusy = false; }, 1500);
+        } else rejoinBusy = false;
+        setTimeout(() => { rejoinTries = 0; }, 60000);
+      }, 3000);
+    }, 1500);
+    // ---- AI assistant (harvested from ChatGPT Integration, MIT) ----
+    const ai = {
+      key: (function () { try { return localStorage.getItem('stAiKey') || ''; } catch (e) { return ''; } })(),
+      model: S.aiModel || 'gpt-4o-mini',
+      endpoint: S.aiEndpoint || 'https://api.openai.com/v1/chat/completions',
+      trigger: S.aiTrigger || 'gpt',
+      busy: false
+    };
+    const aiKey = box.querySelector('#st-chatgpt-key'), aiModel = box.querySelector('#st-chatgpt-model'),
+      aiEndpoint = box.querySelector('#st-chatgpt-endpoint'), aiTrigger = box.querySelector('#st-chatgpt-trigger');
+    if (aiKey) { aiKey.value = ai.key; aiKey.addEventListener('change', () => { ai.key = aiKey.value.trim(); try { localStorage.setItem('stAiKey', ai.key); } catch (e) {} }); }
+    if (aiModel) { aiModel.value = ai.model; aiModel.addEventListener('change', () => { ai.model = aiModel.value.trim() || 'gpt-4o-mini'; S.aiModel = ai.model; persist(); }); }
+    if (aiEndpoint) { aiEndpoint.value = ai.endpoint; aiEndpoint.addEventListener('change', () => { ai.endpoint = aiEndpoint.value.trim() || 'https://api.openai.com/v1/chat/completions'; S.aiEndpoint = ai.endpoint; persist(); }); }
+    if (aiTrigger) { aiTrigger.value = ai.trigger; aiTrigger.addEventListener('change', () => { ai.trigger = (aiTrigger.value || 'gpt').trim().toLowerCase(); S.aiTrigger = ai.trigger; persist(); }); }
+    function askAi(message) {
+      if (ai.busy) return;
+      if (!ai.key) { mod.status = 'AI assistant: set an API key first.'; update(); return; }
+      ai.busy = true;
+      mod.status = 'AI assistant: thinking…'; update();
+      const payload = {
+        model: ai.model,
+        max_tokens: 300,
+        temperature: 1,
+        frequency_penalty: 0.2,
+        presence_penalty: -1,
+        stop: ['#', ';'],
+        messages: [{ role: 'user', content: message }]
+      };
+      fetch(ai.endpoint, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ai.key },
+        body: JSON.stringify(payload)
+      }).then(r => r.json()).then(data => {
+        const reply = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!reply) throw new Error('no choices in response');
+        sendChatMsg('AI: ' + String(reply).replace(/\s+/g, ' ').trim().slice(0, 150));
+      }).catch(e => {
+        mod.status = 'AI assistant: request failed (' + e.message + ').'; update();
+      }).then(() => { ai.busy = false; });
+    }
+    stToggle('st-chatgpt', 'chatGptOn', false, 'AI assistant');
+    window.__stPreChat = text => {
+      try {
+        if (S.chatGptOn && ai.trigger && text.toLowerCase().includes(ai.trigger)) {
+          askAi(text);
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    };
+    // ---- live chat translator (endpoint harvested from the Music & Translator script) ----
+    const trCache = new Map();
+    function stTranslateNode(node) {
+      if (!S.translateOn || !node || node.nodeType !== 1) return;
+      if (node.dataset && node.dataset.stTranslated) return;
+      const raw = (node.textContent || '').trim();
+      if (!raw || raw.startsWith('[') || raw.startsWith('↳') || raw.startsWith('*')) return;
+      const idx = raw.indexOf(': ');
+      const msg = idx > 0 && idx < 24 ? raw.slice(idx + 2) : raw;
+      if (!msg || msg.length < 2) return;
+      const lang = (box.querySelector('#st-translate-lang') || {}).value || 'en';
+      const apply = (translated, detected) => {
+        if (!translated) return;
+        if (node.dataset) node.dataset.stTranslated = '1';
+        const line = document.createElement('div');
+        line.style.cssText = 'color:#8fd6a8;font-size:11px;font-style:italic;padding-left:8px';
+        line.textContent = '↳ ' + translated + (detected && detected !== lang ? ' (' + detected + ')' : '');
+        node.appendChild(line);
+      };
+      const key = lang + '|' + msg;
+      if (trCache.has(key)) { const c = trCache.get(key); apply(c.t, c.d); return; }
+      fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + encodeURIComponent(lang) + '&dt=t&q=' + encodeURIComponent(msg))
+        .then(r => r.json())
+        .then(data => {
+          const t = (data && data[0] ? data[0].map(s => s && s[0] ? s[0] : '').join('') : '') || '';
+          const d = data && data[2] ? data[2] : '';
+          if (t) { trCache.set(key, { t, d }); if (trCache.size > 300) trCache.delete(trCache.keys().next().value); apply(t, d); }
+        })
+        .catch(() => {
+          const st = box.querySelector('#st-translate-status');
+          if (st) st.textContent = 'Translate: request failed (network/CORS).';
+        });
+    }
+    stToggle('st-translate', 'translateOn', false, 'Live translate', v => {
+      const st = box.querySelector('#st-translate-status');
+      if (st) st.textContent = v ? 'Translate: on — incoming lines get a translation below them.' : 'Translate: off';
+    });
+    // ---- account switcher (harvested flow; vault encrypted with Web Crypto) ----
+    const acc = {
+      data: null, key: null, activeUser: '',
+      supported: !!(window.crypto && crypto.subtle && crypto.subtle.importKey),
+      async derive(pass, salt) {
+        const enc = new TextEncoder();
+        const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      },
+      async save() {
+        if (!acc.key || !acc.data) return false;
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const salt = acc.salt || crypto.getRandomValues(new Uint8Array(16));
+        acc.salt = salt;
+        const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, acc.key, new TextEncoder().encode(JSON.stringify(acc.data)));
+        const b64 = u8 => btoa(String.fromCharCode(...u8));
+        try {
+          localStorage.setItem('stAcctVault', JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), data: btoa(String.fromCharCode(...new Uint8Array(ct))) }));
+          return true;
+        } catch (e) { return false; }
+      },
+      async unlock(pass) {
+        if (!acc.supported) return 'no-webcrypto';
+        if (!pass) return 'empty';
+        try {
+          let salt, iv, data;
+          const raw = localStorage.getItem('stAcctVault');
+          if (raw) {
+            const v = JSON.parse(raw);
+            const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+            salt = un(v.salt); iv = un(v.iv); data = un(v.data);
+            const key = await acc.derive(pass, salt);
+            const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+            acc.data = JSON.parse(new TextDecoder().decode(pt));
+            acc.key = key; acc.salt = salt;
+            return 'ok';
+          }
+          salt = crypto.getRandomValues(new Uint8Array(16));
+          acc.key = await acc.derive(pass, salt); acc.salt = salt; acc.data = {};
+          await acc.save();
+          return 'created';
+        } catch (e) { return 'bad-pass'; }
+      }
+    };
+    function accRender() {
+      const list = box.querySelector('#st-acc-list');
+      if (!list) return;
+      list.innerHTML = '';
+      if (!acc.data) { list.textContent = 'Vault locked — set a master passphrase first.'; return; }
+      const keys = Object.keys(acc.data).sort();
+      if (!keys.length) { list.textContent = 'No accounts saved yet. Log in once and capture will store it.'; return; }
+      for (const u of keys) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:2px 0';
+        const loginBtn = document.createElement('button');
+        loginBtn.type = 'button'; loginBtn.textContent = u; loginBtn.style.cssText = 'font-size:11px;padding:2px 8px;max-width:180px;overflow:hidden;text-overflow:ellipsis';
+        loginBtn.onclick = () => {
+          const lu = document.getElementById('loginwindow_username'), lp = document.getElementById('loginwindow_password'), ls = document.getElementById('loginwindow_submitbutton');
+          if (!lu || !lp || !ls) { mod.status = 'Accounts: login window not found (open the login screen first).'; update(); return; }
+          lu.value = u; lp.value = acc.data[u]; ls.click();
+          mod.status = 'Accounts: logging in as ' + u + '.'; update();
+        };
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.textContent = '✕'; delBtn.title = 'Click twice to delete';
+        delBtn.onclick = () => {
+          if (delBtn.dataset.armed === '1') { delete acc.data[u]; acc.save(); accRender(); return; }
+          delBtn.dataset.armed = '1'; delBtn.textContent = 'sure?'; setTimeout(() => { delBtn.dataset.armed = ''; delBtn.textContent = '✕'; }, 2500);
+        };
+        row.append(loginBtn, delBtn);
+        list.appendChild(row);
+      }
+    }
+    function accCapture(username, password) {
+      if (!S.accCapture || !username || !password) return;
+      if (!acc.data) { const st = box.querySelector('#st-acc-status'); if (st) st.textContent = 'Login seen, but the vault is locked — unlock to save accounts.'; return; }
+      if (acc.data[username] === password) return;
+      acc.data[username] = password;
+      acc.activeUser = username;
+      acc.save();
+      accRender();
+      const st = box.querySelector('#st-acc-status');
+      if (st) st.textContent = 'Saved account "' + username + '" (encrypted, this browser only).';
+    }
+    try {
+      if (!XMLHttpRequest.prototype.__stAccHook) {
+        XMLHttpRequest.prototype.__stAccHook = true;
+        const origAccSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function (body) {
+          this.addEventListener('load', () => {
+            try {
+              const url = this.responseURL || '';
+              if (!/login_legacy\.php|account_changepassword\.php/.test(url)) return;
+              const res = JSON.parse(this.responseText);
+              if (res.r !== 'success') return;
+              const params = Object.fromEntries(new URLSearchParams(String(body || '')));
+              if (/login_legacy\.php/.test(url)) { acc.activeUser = params.username || acc.activeUser; accCapture(params.username, params.password); }
+              else if (params.newpass) accCapture(acc.activeUser, params.newpass);
+            } catch (e) {}
+          });
+          return origAccSend.apply(this, [body]);
+        };
+      }
+    } catch (e) {}
+    stToggle('st-acc-capture', 'accCapture', false, 'Account capture', v => {
+      const st = box.querySelector('#st-acc-status');
+      if (st && v && !acc.supported) st.textContent = 'Accounts: Web Crypto unavailable in this browser.';
+    });
+    const accPass = box.querySelector('#st-acc-pass');
+    box.querySelector('#st-acc-unlock').onclick = async () => {
+      const st = box.querySelector('#st-acc-status');
+      const pass = (accPass.value || '');
+      if (!pass) { if (st) st.textContent = 'Accounts: enter a master passphrase first.'; return; }
+      const res = await acc.unlock(pass);
+      if (st) st.textContent = res === 'ok' ? 'Vault unlocked.'
+        : res === 'created' ? 'New vault created — pick this passphrase carefully, it cannot be recovered.'
+        : res === 'bad-pass' ? 'Wrong passphrase (or corrupt vault).'
+        : res === 'no-webcrypto' ? 'Accounts: Web Crypto unavailable in this browser.' : 'Accounts: empty passphrase.';
+      accRender();
+    };
+    box.querySelector('#st-acc-export').onclick = () => {
+      const raw = localStorage.getItem('stAcctVault');
+      if (!raw) { const st = box.querySelector('#st-acc-status'); if (st) st.textContent = 'Accounts: nothing to export yet.'; return; }
+      const blob = new Blob([raw], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'bonk-accounts-vault.json';
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 4000);
+    };
+    const accFile = box.querySelector('#st-acc-import-file');
+    box.querySelector('#st-acc-import').onclick = () => accFile.click();
+    accFile.onchange = () => {
+      const f = accFile.files && accFile.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const v = JSON.parse(rd.result);
+          if (!v || v.v !== 1 || !v.salt || !v.iv || !v.data) throw new Error('not a vault file');
+          localStorage.setItem('stAcctVault', rd.result);
+          acc.key = null; acc.data = null; accRender();
+          const st = box.querySelector('#st-acc-status');
+          if (st) st.textContent = 'Vault imported — unlock it with its own passphrase.';
+        } catch (e) {
+          const st = box.querySelector('#st-acc-status');
+          if (st) st.textContent = 'Import failed: ' + e.message;
+        }
+        accFile.value = '';
+      };
+      rd.readAsText(f);
+    };
+    accRender();
+    // ---- music player (YouTube mini-player; concept from the Music & Translator script) ----
+    const musicBox = document.createElement('div');
+    musicBox.style.cssText = 'position:fixed;right:16px;bottom:16px;width:320px;z-index:2147483646;display:none;background:#0a1214ee;border:1px solid #2c4756;border-radius:8px;overflow:hidden;box-shadow:0 8px 24px #0008';
+    const musicBar = document.createElement('div');
+    musicBar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#12222c;cursor:grab;font:11px sans-serif;color:#9fd8ea';
+    musicBar.innerHTML = '<span>♪ Music</span><button type="button" id="st-music-x" style="font-size:11px">✕</button>';
+    const musicFrame = document.createElement('iframe');
+    musicFrame.style.cssText = 'width:100%;height:180px;border:0;display:block';
+    musicFrame.allow = 'autoplay; encrypted-media';
+    musicFrame.setAttribute('title', 'Music player');
+    musicBox.append(musicBar, musicFrame);
+    document.body.appendChild(musicBox);
+    musicBar.querySelector('#st-music-x').onclick = () => { musicFrame.src = 'about:blank'; musicBox.style.display = 'none'; };
+    let musicDrag = null;
+    musicBar.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      const r = musicBox.getBoundingClientRect();
+      musicDrag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+      try { musicBar.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    window.addEventListener('pointermove', e => {
+      if (!musicDrag || e.pointerId !== musicDrag.id) return;
+      musicBox.style.left = Math.max(0, Math.min(window.innerWidth - 80, e.clientX - musicDrag.dx)) + 'px';
+      musicBox.style.top = Math.max(0, Math.min(window.innerHeight - 40, e.clientY - musicDrag.dy)) + 'px';
+      musicBox.style.right = 'auto'; musicBox.style.bottom = 'auto';
+    });
+    window.addEventListener('pointerup', () => { musicDrag = null; });
+    function musicExtractId(raw) {
+      const m = String(raw || '').match(/(?:v=|youtu\.be\/|\/embed\/|\/shorts\/|^[A-Za-z0-9_-]{11}$)([A-Za-z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+    function musicApplyVolume() {
+      const v = Number((box.querySelector('#st-music-vol') || {}).value || 60);
+      try {
+        musicFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [v] }), '*');
+      } catch (e) {}
+    }
+    box.querySelector('#st-music-play').onclick = () => {
+      const id = musicExtractId((box.querySelector('#st-music-url') || {}).value);
+      if (!id) { mod.status = 'Music: enter a YouTube URL or 11-char video ID.'; update(); return; }
+      musicFrame.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&loop=1&playlist=' + id + '&enablejsapi=1';
+      musicBox.style.display = 'block';
+      setTimeout(musicApplyVolume, 1200);
+      mod.status = 'Music: playing.'; update();
+    };
+    box.querySelector('#st-music-stop').onclick = () => {
+      musicFrame.src = 'about:blank';
+      musicBox.style.display = 'none';
+      mod.status = 'Music: stopped.'; update();
+    };
+    const musicVol = box.querySelector('#st-music-vol'), musicVolVal = box.querySelector('#st-music-vol-val');
+    if (musicVol) {
+      musicVol.value = typeof S.musicVol === 'number' ? S.musicVol : 60;
+      musicVolVal.textContent = musicVol.value + '%';
+      musicVol.oninput = () => {
+        musicVolVal.textContent = musicVol.value + '%';
+        S.musicVol = Number(musicVol.value); persist();
+        musicApplyVolume();
+      };
+    }
+    // ---- XP farmer (request packet harvested from XP Invoker 584874) ----
+    // The game's own XP flow sends 42[38] (network.sendReqXP) when a reward is
+    // due; this replays that request on an interval. Server decides the rest.
+    let xpSent = 0, xpTick = 0;
+    const xpCount = box.querySelector('#st-xp-count');
+    stToggle('st-xp-farm', 'xpFarm', false, 'XP farmer');
+    setInterval(() => {
+      if (!S.xpFarm) return;
+      xpTick++;
+      const iv = Math.max(1, Math.min(60, Number((box.querySelector('#st-xp-interval') || {}).value) || 2));
+      if (xpTick % iv !== 0) return;
+      const ws = mod.currentSocket;
+      if (!ws || ws.readyState !== 1) return;
+      try {
+        ws.send('42[38]');
+        xpSent++;
+        if (xpCount) xpCount.textContent = xpSent + ' req';
+      } catch (e) {}
+    }, 1000);
+    // ---- custom game modes (preset packs over the gravity hook + physics actions) ----
+    let chaosTimer = null, boostTimer = null, modeActive = 'classic';
+    function stopModeTimers() {
+      if (chaosTimer) { clearInterval(chaosTimer); chaosTimer = null; }
+      if (boostTimer) { clearInterval(boostTimer); boostTimer = null; }
+    }
+    function setGameMode(name) {
+      stopModeTimers();
+      modeActive = name;
+      const label = { classic: 'classic', zerog: 'space ball', moon: 'moon hop', heavy: 'sumo', chaos: 'gravity chaos', boost: 'boost mode' }[name] || name;
+      if (name === 'zerog') applyGravity('0');
+      else if (name === 'moon') applyGravity('50');
+      else if (name === 'heavy') applyGravity('150');
+      else if (name === 'chaos') {
+        applyGravity('50');
+        chaosTimer = setInterval(() => {
+          const opts = ['0', '25', '50', '75', '100', '125', '150', '-50', '-100'];
+          applyGravity(opts[Math.floor(Math.random() * opts.length)]);
+        }, 12000);
+      } else if (name === 'boost') {
+        applyGravity('100');
+        boostTimer = setInterval(() => { physBurst(); }, 15000);
+      } else applyGravity('100');
+      const st = box.querySelector('#st-mode-status');
+      if (st) st.textContent = 'Game mode: ' + label + (name === 'chaos' ? ' — reshuffles gravity every 12 s' : name === 'boost' ? ' — burst every 15 s' : '');
+      mod.status = 'Game mode: ' + label + '.'; update();
+    }
+    [['st-mode-classic', 'classic'], ['st-mode-zerog', 'zerog'], ['st-mode-moon', 'moon'],
+     ['st-mode-heavy', 'heavy'], ['st-mode-chaos', 'chaos'], ['st-mode-boost', 'boost']].forEach(([id, name]) => {
+      const b = box.querySelector('#' + id);
+      if (b) b.onclick = () => setGameMode(name);
+    });
     function flash(x, y) {
       const dot = document.createElement('div');
       Object.assign(dot.style,{position:'fixed',left:(x-14)+'px',top:(y-14)+'px',width:'24px',height:'24px',border:'3px solid #ffdb33',borderRadius:'50%',background:'#ffdd3340',pointerEvents:'none',zIndex:'2147483647'});
@@ -2206,13 +2721,14 @@
     }, true);
     // ---- one-key panic: turn every behavioral module off at once ----
     function panicAll() {
-      const offs = ['st-ai','st-bow','st-bow-auto','st-heavy','st-grapple','st-afk','st-trajectory','st-freejoin','st-ip-toggle','st-watch','st-autovote','st-typing','st-antispam','st-highlight','st-hud','st-fps','st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-aimlearn','st-wheel','st-namerainbow'];
+      const offs = ['st-ai','st-bow','st-bow-auto','st-heavy','st-grapple','st-afk','st-trajectory','st-freejoin','st-ip-toggle','st-watch','st-autovote','st-typing','st-antispam','st-highlight','st-hud','st-fps','st-esp-lines','st-esp-rings','st-esp-names','st-hitbox','st-vectors','st-deathline','st-arrowpath','st-aimlearn','st-wheel','st-namerainbow','st-chatgpt','st-translate','st-typing-display','st-autorejoin','st-acc-capture'];
       let n = 0;
       for (const id of offs) {
         const el = box.querySelector('#' + id);
         if (el && /:\s*on\s*$/i.test(el.textContent)) { try { el.click(); n++; } catch (e) {} }
       }
       braking = false; brakeRelease();
+      try { stopModeTimers(); modeActive = 'classic'; } catch (e) {}
       mod.status = 'All modules off' + (n ? ' (' + n + ' toggled).' : '.');
       update();
       return mod.status;
@@ -2257,8 +2773,46 @@
         if (btn) { btn.click(); say('quick wheel ' + (S.wheelOn ? 'on' : 'off')); } else say('wheel toggle missing');
       } else if (c === 'learn') {
         say('aim learning: ' + mod.aimLearn.shots + ' shots, ' + mod.aimLearn.hits + ' hits, bias buckets: ' + Object.keys(mod.aimLearn.bias).length);
+      } else if (c === 'mode') {
+        const m = (parts[1] || '').toLowerCase();
+        const valid = { classic: 1, zerog: 1, space: 1, moon: 1, heavy: 1, sumo: 1, chaos: 1, boost: 1 };
+        const key = m === 'space' ? 'zerog' : m === 'sumo' ? 'heavy' : m;
+        if (valid[m]) {
+          setGameMode(key);
+          say('game mode: ' + (key === 'zerog' ? 'space ball' : key === 'heavy' ? 'sumo' : key));
+        } else say('modes: /mode classic · zerog · moon · heavy · chaos · boost');
+      } else if (c === 'ai') {
+        const arg = (parts[1] || '').toLowerCase();
+        if (arg === 'on' || arg === 'off') {
+          if ((arg === 'on') !== !!S.chatGptOn) { const b = box.querySelector('#st-chatgpt'); if (b) b.click(); }
+        } else if (arg) {
+          ai.trigger = arg;
+          if (box.querySelector('#st-chatgpt-trigger')) box.querySelector('#st-chatgpt-trigger').value = arg;
+        }
+        say('AI assistant ' + (S.chatGptOn ? 'on' : 'off') + ', trigger "' + ai.trigger + '"');
+      } else if (c === 'key') {
+        const k = parts[1];
+        if (k) {
+          ai.key = k;
+          try { localStorage.setItem('stAiKey', k); } catch (e) {}
+          if (box.querySelector('#st-chatgpt-key')) box.querySelector('#st-chatgpt-key').value = k;
+          say('AI key updated');
+        } else say('AI key is ' + (ai.key ? 'set' : 'empty') + ' — use /key <key>');
+      } else if (c === 'aimodel') {
+        const m = parts[1];
+        if (m) {
+          ai.model = m; S.aiModel = m; persist();
+          if (box.querySelector('#st-chatgpt-model')) box.querySelector('#st-chatgpt-model').value = m;
+          say('AI model set to ' + m);
+        } else say('AI model: ' + ai.model);
+      } else if (c === 'xp') {
+        const arg = (parts[1] || '').toLowerCase();
+        if (arg === 'on' || arg === 'off') {
+          if ((arg === 'on') !== !!S.xpFarm) { const b = box.querySelector('#st-xp-farm'); if (b) b.click(); }
+          say('XP farmer ' + (S.xpFarm ? 'on' : 'off'));
+        } else say('XP farmer ' + (S.xpFarm ? 'on' : 'off') + ' — /xp on|off');
       } else {
-        say('menu: /tp <x> <y> · /zoom 50-200 · /off · /rainbow · /color r g b · /gravity pct · /freeze · /burst · /wheel · /learn');
+        say('menu: /tp <x> <y> · /zoom 50-200 · /off · /rainbow · /color r g b · /gravity pct · /freeze · /burst · /wheel · /learn · /mode <name> · /xp · /ai · /key · /aimodel');
       }
     } };
     (window.__stBridgeEx = window.__stBridgeEx || {}).box = box;
@@ -2572,9 +3126,12 @@ if (window.top !== window.self) {
                             handleCommand(msg.message.trim());
                             return;
                         }
-                        if (msg && typeof msg.message === 'string' && /^\/(tp|zoom|off)\b/i.test(msg.message.trim())) {
+                        if (msg && typeof msg.message === 'string' && /^\/(tp|zoom|off|rainbow|color|gravity|freeze|burst|wheel|learn|ai|key|aimodel|mode|xp)\b/i.test(msg.message.trim())) {
                             if (window.__stMenuCmd) window.__stMenuCmd.run(msg.message.trim());
                             return;
+                        }
+                        if (msg && typeof msg.message === 'string' && typeof window.__stPreChat === 'function' && window.__stPreChat(msg.message.trim()) === true) {
+                            return; // consumed locally (e.g. AI assistant trigger)
                         }
                     }
                 } catch (e) { }

@@ -7,6 +7,33 @@ redistribution.
 
 ## GreasyFork sources
 
+### v3.5 pass — named-script integrations (source flows harvested)
+
+| Script (ID) | Author | License | What we took |
+| --- | --- | --- | --- |
+| ChatGPT Integration (470447) | rats410 | MIT | `POST api.openai.com/v1/chat/completions` request shape (model / max_tokens / temperature 1 / freq 0.2 / pres −1 / stop `#;`), trigger-word chat interception, `choices[0].message.content` reply path, `/key /cmds /setup` command style, chat DOM ids. Landed as the AI assistant (key / model / endpoint / trigger configurable) |
+| Chat Typing Indicator (586025) | bonkverse | none listed | Typing protocol: out `42[24]` throttled 2 s; in `42[30,{id}]`; names from `42[3]` roster / `42[4]` join / `42[5]` leave; lobby avatar speech-bubble + in-game pinned "X is typing…" line, 3 s auto-clear; double-Enter chat nudge (both inputs emptied first). Landed as Typing display (Rooms tab) |
+| Account Switcher (543342) | kitaesq | none listed | XHR `send` tap on `login_legacy.php` / `account_changepassword.php` success → capture {username,password}; one-click re-login via `loginwindow_username` / `loginwindow_password` / `loginwindow_submitbutton`; export/import. Landed as the Account switcher (Display tab) with an **upgrade: AES-GCM vault behind a master passphrase** (the original stores plaintext) |
+| Automatic Re-Join (456707) | rrreddd | GPL-3.0 | Observer on `#sm_connectingWindow_text` for `room_full` / `no_entry_client` → cancel (`#sm_connectingWindowCancelButton`) → `#roomlistjoinbutton` → refill `#roomlistjoinpasswordtext` → `#roomlistpassjoinbutton`. Landed as Auto rejoin (Rooms tab) + a 5-attempt cap (original retries forever) |
+| XP Invoker (584874) | MrBonkeiro & GreninjaOP | none listed | The XP request packet: `42[38]` (= network `sendReqXP`, pybonk id 38) replayed on an interval. Landed as the XP farmer (Rooms tab): toggle + interval + request counter, `/xp on\|off` |
+| Football Goal XP (607758) | Ansonii-Crypto | MIT | Verification that native XP awards go through `net.sendReqXP()` and run only for logged-in players (guest check) — informs the XP farmer's docs |
+| Music & Live Chat Translator (569820) | Ycreamster | none listed (monolith with GM grants) | Translator record shape `{original, translated, detected}`; target-language picker; `translate.googleapis.com/translate_a/single?client=gtx&tl=…&dt=t&q=…` endpoint; YouTube mini-player concept. Landed as Live translator (Chat tab) + floating music player (Display tab), plain JS, no GM grants |
+
+Custom game modes ("big custom gamemode" ask): preset mode pack (space ball / moon hop /
+sumo / gravity chaos / boost) composed from the verified gravity hook + host physics
+actions — a compact take on the gmmaker (Game Mode Maker) idea; see
+BonkModdingCommunity/kklee + gmmaker for the full engine. Ours: `setGameMode()` presets +
+`/mode <name>` command.
+
+**Privacy notices (shown in the UI):** the AI assistant sends chat text + your API key to
+the API provider; the live translator sends message text to Google Translate; the XP
+farmer replays the game's own XP request and the server decides what it grants (it can
+rate-limit or ignore repeats). The account vault never leaves the browser (encrypted
+export only). Not integrated from 569820: its encrypted P2P Bonkverse private chat, music
+sync across players, player profiles, report/mute system, photo albums, PeerJS stub.
+
+### v3.4 pass
+
 | Script | Author | License | What we took |
 | --- | --- | --- | --- |
 | Bonk Toolkit (587995) | Meleko | MIT | State-snapshot transform concept: physics playground (freeze / burst / catapult / scatter) committed through the host restart path |
@@ -48,11 +75,16 @@ redistribution.
 
 ## Not implemented (and why)
 
-- **XP exploit scripts** ("XP Invoker", "Football Goal XP"): server-side reward
-  manipulation; out of scope.
+- **XP exploits** — now IMPLEMENTED (v3.5) as the XP farmer: the community
+  scripts turned out to replay the game's own `42[38]` XP request rather than
+  forge rewards, which is client-side and safe to integrate. The server still
+  decides what it grants.
 - **Lagbot / ping spoofer**: already covered by the opt-in ping-delay experiment;
   a display-only spoof would require unverified packet rewriting.
 - **CopySkin** (`/copyskin`): skin data format understood via kklee, but the
   apply path is unverified — left for a future session.
 - **Grappling-hook / VTOL / Pool game modes**: large source patches that only
-  fit older builds; too fragile for the phased patcher right now.
+  fit older builds; too fragile for the phased patcher right now. The custom
+  game-modes pack covers gravity-based modes instead.
+- **Bonkverse platform pieces from 569820** (P2P private chat, synced music,
+  profiles, reports): out of scope — this project is one menu, not a platform.
